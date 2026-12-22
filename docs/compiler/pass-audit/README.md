@@ -75,6 +75,56 @@ Within `PhasePreflight`, passes are strictly sequential (each depends on the pre
 Within `PhaseTypeChecking` and `PhaseTranslation`, passes are strictly sequential with
 optional debug artifact generation between each pass.
 
+## Compiler pass pattern
+
+The compiler defines passes as a `newtype` in `Coal.Compiler.Pass`:
+
+```haskell
+newtype Pass a m i o = Pass {runPass :: i -> CompilerT a m o}
+```
+
+where `a` is the error/metadata type, `m` is the base monad, `i` is the input
+type, and `o` is the output type. A `Pass` wraps a function
+`i -> CompilerT a m o`, where `CompilerT` is the compiler monad stack defined
+in `Coal.Compiler.Stack`.
+
+Passes are composed with the `>->` operator (a Kleisli arrow over `CompilerT`):
+
+```haskell
+(>->) :: (MonadIO m) => Pass a m p q -> Pass a m q r -> Pass a m p r
+```
+
+Two helpers are provided:
+
+* `mapPass` — apply a pass element-wise to a list (for `[BuildEnvelope i]`)
+* `liftPass` — lift a pass into the `BuildEnvelope` wrapper
+
+Each phase module exports a single top-level pass value, typically named
+`phase<Name>` or `pass<Name>`:
+
+```haskell
+module Coal.Compiler.Pass.PhaseTranslation (phaseTranslation) where
+
+phaseTranslation :: (MonadIO m) => Pass Metadata m (Module Metadata Kind IndexedType) (Module Metadata Kind IndexedType)
+phaseTranslation =
+  passNormalizeAST
+    >-> passDesugarPatterns
+    >-> passExpandGuards
+    -- ...
+```
+
+The full pipeline is composed in `Coal.Compiler.Pipeline`:
+
+```haskell
+pipeline =
+  timed "Parsing" phaseParsing
+    >-> timed "Preflight" phasePreflight
+    >-> phaseMainPasses (phaseTypeChecking >-> phaseTranslation)
+    >-> timed "Kernel translate" (mapPass passKernelTranslate)
+    >-> timed "Kernel codegen" passKernelCodegen
+    >-> timed "Linking" passLinking
+```
+
 ## Phase Summaries
 
 ### PhaseParsing
@@ -162,9 +212,58 @@ Assembles LLVM bitcode to object files via `llc`, compiles the runtime C library
 
 ## Kernel normalization
 
-The nine passes of the kernel IR normalization pipeline (`pipeline` in
-`Coal.Kernel.Pipeline.Passes`) run inside `KernelCodegen`, after the kernel has
-been translated from the surface language and before LLVM IR is emitted.
+The kernel normalization pipeline operates within the `PipelineT` monad
+(defined in `Coal.Kernel.Pipeline`), which wraps
+`StateT PipelineState (ExceptT PipelineError m)`. A kernel `Pass` is
+`i -> PipelineT m o`. Passes are composed with `>=>` (Kleisli fish).
 
-- [AdministrativeNormalForm.md](AdministrativeNormalForm.md) — administrative
-  normal form (ANF); pass 9
+The pipeline proceeds through three stages:
+
+### 1. Structural normalization (`structuralNorm`)
+1. `localNameCanonicalization` — alpha-rename locals to unique names (`x.n`)
+2. `lambdaFlattening` — collapse nested lambdas:
+   `fn(a) => fn(b) => e` → `fn(a, b) => e`
+3. `constructorSaturation` — eta-expand partial constructor applications
+
+### 2. Functional normalization (`functionalNorm`)
+4. `lambdaLifting` — lift lambda expressions to top-level definitions
+5. `topLevelFunctionNormalization` — merge function-body lambdas; promote
+   constant lambdas
+6. `functionResultsSaturation` — eta-expand functions whose result type is a
+   function type
+
+### 3. Control-flow normalization (`controlFlowNorm`)
+7. `logicalOperatorTranslation` — desugar `&&` / `||` into `if` expressions
+8. `letBindingSimplification` — eliminate pure-alias `let x = y` bindings
+9. `administrativeNormalForm` — extract every non-atomic sub-expression into
+   a `let`
+
+The full pipeline is `structuralNorm >=> functionalNorm >=> controlFlowNorm`.
+
+### Key invariants
+
+| Invariant | Established by |
+|---|---|
+| **Constructor saturation** | `constructorSaturation` |
+| **Lambda flattening** | `lambdaFlattening` |
+| **Name uniqueness** | `localNameCanonicalization` |
+| **ANF** | `administrativeNormalForm` |
+
+After ANF, every non-atomic sub-expression must be a let-binding, and `EIf`
+and `ECase` appear only in tail position.
+
+The pipeline is defined in `Coal.Kernel.Pipeline.Passes` and runs inside
+`KernelCodegen`, after the kernel has been translated from the surface
+language and before LLVM IR is emitted.
+
+Individual passes are documented here:
+
+- [LocalNameCanonicalization.md](LocalNameCanonicalization.md) — pass 1
+- [LambdaFlattening.md](LambdaFlattening.md) — pass 2
+- [ConstructorSaturation.md](ConstructorSaturation.md) — pass 3
+- [LambdaLifting.md](LambdaLifting.md) — pass 4
+- [TopLevelFunctionNormalization.md](TopLevelFunctionNormalization.md) — pass 5
+- [FunctionResultsSaturation.md](FunctionResultsSaturation.md) — pass 6
+- [LogicalOperatorTranslation.md](LogicalOperatorTranslation.md) — pass 7
+- [LetBindingSimplification.md](LetBindingSimplification.md) — pass 8
+- [AdministrativeNormalForm.md](AdministrativeNormalForm.md) — pass 9

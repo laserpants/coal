@@ -45,7 +45,6 @@ import Coal.Language (IndexedType, Kind (..))
 import Coal.Language.Module.Path (principalPath)
 import Coal.Language.Type (Type (TVariable))
 import Coal.Pretty (CoalPretty (..))
-import Coal.TypeSystem.Constraint.Generation
 import Coal.TypeSystem.Constraint.Generation.Stack
 import Coal.TypeSystem.Kind.Error (KindError (..))
 import Coal.TypeSystem.Substitution (normalizeTypeIndexes)
@@ -295,6 +294,12 @@ prettyRule =
       "Record select type " <> prettyType (normalizeTypeIndexes t1) <> " doesn't match expected type " <> prettyType (normalizeTypeIndexes t2)
     RuleRecordField _ name t1 ->
       "Record field `" <> name <> "` type error: " <> prettyType (normalizeTypeIndexes t1)
+    RuleCodataEquality _ t1 t2 ->
+      "Expected a codata value of the form " <> prettyType (normalizeTypeIndexes t1) <> ", but got " <> prettyType (normalizeTypeIndexes t2) <> "."
+    RuleCodataField _ name t1 ->
+      "Codata field `" <> name <> "` type error: " <> prettyType (normalizeTypeIndexes t1)
+    RuleCodataSelect _ t1 t2 ->
+      "Codata select type " <> prettyType (normalizeTypeIndexes t1) <> " doesn't match expected type " <> prettyType (normalizeTypeIndexes t2)
     RuleRecordLacks _ name t1 ->
       "Record lacks field `" <> name <> "`: " <> prettyType (normalizeTypeIndexes t1)
     RuleTailRow _ t1 t2 ->
@@ -333,6 +338,10 @@ prettyConstraintsGenError =
       "Type parameter '" <> name <> "' resolves to concrete type " <> prettyType (normalizeTypeIndexes t) <> " instead of being polymorphic."
     EFoldPatternInRegularMatch _ ->
       "Fold patterns are not supported in regular match expression clauses. Perhaps you intended to use a 'fold'?"
+    ENoCodataField _ name ->
+      "Codata field '" <> name <> "' is not in scope."
+    EMixedCodataFields _ ->
+      "Codata literal mixes fields from more than one codata type."
     ENoDataConstructor _ name ->
       "Data constructor '" <> name <> "' not in scope."
     EDataConstructorArityMismatch _ name expected actual ->

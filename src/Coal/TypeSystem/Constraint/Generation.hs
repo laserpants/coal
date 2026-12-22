@@ -31,7 +31,8 @@ import Coal.TypeSystem.Constraint (Constraint (..))
 import Coal.TypeSystem.Constraint.Assumption
 import Coal.TypeSystem.Constraint.Generation.Stack
 import Coal.TypeSystem.Constraint.Generation.State (overConstraintsGenStateAnnotationIndexes)
-import Control.Monad.Reader (ask, asks)
+import Coal.TypeSystem.Parameterized (Parameterized (..), ToIndexed (..))
+import Control.Monad.Reader (ask, asks, runReaderT)
 import Control.Monad.State (modify)
 import Data.Data (Data)
 import Data.List.NonEmpty (NonEmpty (..), toList)
@@ -45,6 +46,9 @@ lookupDataConstructor :: Name -> ConstraintsGen a (Maybe (DataConstructor TypeIn
 lookupDataConstructor name = do
   env <- asks constraintsGenContextDataConstructors
   return $ Environment.lookup name env
+
+lookupCodataField :: Name -> ConstraintsGen a (Maybe (Type Parameter Kind, CodataField Parameter Kind (Type Parameter Kind)))
+lookupCodataField name = Environment.lookup name <$> asks constraintsGenContextCodataFields
 
 assertEqualityAssumptions :: a -> IndexedType -> [Assumption a IndexedType] -> ConstraintsGen a ()
 assertEqualityAssumptions loc t ms =
@@ -325,11 +329,61 @@ emitELetConstraints loc gs e1 = do
 
 emitESelectConstraints :: (Show a, Data a) => a -> Label IndexedType -> Expression a Kind IndexedType -> ConstraintsGen a [Assumption a IndexedType]
 emitESelectConstraints loc (Label t name) e = do
-  row <- supplied (RVariable . TypeIndex KRow)
-  let t1 = recordType (RExtend name t row)
-      t2 = typeOf e
-  tellRight [Equality (RuleSelectEquality loc t1 t2) [t1, t2]]
-  emitConstraints e
+  mfield <- lookupCodataField name
+  case mfield of
+    Nothing -> do
+      row <- supplied (RVariable . TypeIndex KRow)
+      let t1 = recordType (RExtend name t row)
+          t2 = typeOf e
+      tellRight [Equality (RuleSelectEquality loc t1 t2) [t1, t2]]
+      emitConstraints e
+    Just (cotypeType, CodataField _ destructorScheme) -> do
+      ms <- emitConstraints e
+      idxs <- instantiateTypeIndexes cotypeType
+      let env = Environment.fromList idxs
+      cotypeIdx <- runReaderT (toIndexed cotypeType) env
+      fieldTy <- runReaderT (toIndexed (schemeTypeBody destructorScheme)) env
+      tellRight
+        [ Equality (RuleCodataSelect loc cotypeIdx (typeOf e)) [cotypeIdx, typeOf e]
+        , Equality (RuleCodataSelect loc t fieldTy) [t, fieldTy]
+        ]
+      pure ms
+
+emitECodataConstraints :: (Show a, Data a) => a -> IndexedType -> Dictionary (Expression a Kind IndexedType) -> ConstraintsGen a [Assumption a IndexedType]
+emitECodataConstraints loc t fields = do
+  ms <- concatMapM emitConstraints fields
+  resolved <-
+    traverse
+      ( \(name, e) -> do
+          r <- lookupCodataField name
+          pure (name, e, r)
+      )
+      (Map.toList fields)
+  case [name | (name, _, Nothing) <- resolved] of
+    name : _ -> do
+      tellLeft [ENoCodataField loc name]
+      pure ms
+    [] -> do
+      let entries = [(name, e, cotype, field) | (name, e, Just (cotype, field)) <- resolved]
+      case entries of
+        [] ->
+          pure ms
+        (_, _, cotypeType, _) : _ -> do
+          let cotypeNames = [n | (_, _, cotype, _) <- entries, Just n <- [headConstructor cotype]]
+          case cotypeNames of
+            n : ns
+              | all (== n) ns -> do
+                  idxs <- instantiateTypeIndexes cotypeType
+                  let env = Environment.fromList idxs
+                  cotypeIdx <- runReaderT (toIndexed cotypeType) env
+                  tellRight [Equality (RuleCodataEquality loc t cotypeIdx) [t, cotypeIdx]]
+                  forM_ entries $ \(name, e, _, CodataField _ destructorScheme) -> do
+                    fieldTy <- runReaderT (toIndexed (schemeTypeBody destructorScheme)) env
+                    tellRight [Equality (RuleCodataField loc name fieldTy) [typeOf e, fieldTy]]
+                  pure ms
+            _ -> do
+              tellLeft [EMixedCodataFields loc]
+              pure ms
 
 emitERecordConstraints :: (Show a, Data a) => a -> IndexedType -> Dictionary (Expression a Kind IndexedType) -> Maybe (Expression a Kind IndexedType) -> ConstraintsGen a [Assumption a IndexedType]
 emitERecordConstraints loc t fields expr = do
@@ -518,6 +572,8 @@ emitConstraints =
       emitESelectConstraints loc ll e
     ERecord loc t d me ->
       emitERecordConstraints loc t d me
+    ECodata loc t d ->
+      emitECodataConstraints loc t d
     ERecordUpdate loc t e d ->
       emitERecordUpdateConstraints loc t e d
     ETuple loc t es ->

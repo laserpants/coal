@@ -1,0 +1,1 @@
+Coal.Compiler.compile (TerminalCapabilities True True True) defaultConfig{ configNoCache = True, configGenerateDebugArtifacts = True, configGenerateLLVMOutput = True, configSourcePaths = ["./test/Coal/examples/551"]  } ["Main.coal"]

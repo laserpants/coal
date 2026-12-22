@@ -19,6 +19,7 @@ import Coal.Compiler.Pass.PhaseTranslation.ExpandOrPatterns (passExpandOrPattern
 import Coal.Compiler.Pass.PhaseTranslation.ExpandRecordPatterns (passExpandRecordPatterns)
 import Coal.Compiler.Pass.PhaseTranslation.ExpandRecordUpdates (passExpandRecordUpdates)
 import Coal.Compiler.Pass.PhaseTranslation.InsertDictionaries (passInsertDictionaries)
+import Coal.Compiler.Pass.PhaseTranslation.LowerCodata (passLowerCodata)
 import Coal.Compiler.Pass.PhaseTranslation.NormalizeAST (passNormalizeAST)
 import Coal.Language (IndexedType, Kind)
 import Coal.Language.Module (Module)
@@ -26,7 +27,9 @@ import Control.Monad.IO.Class (MonadIO)
 
 phaseTranslation :: (MonadIO m) => Pass Metadata m (Module Metadata Kind IndexedType) (Module Metadata Kind IndexedType)
 phaseTranslation =
-  passExpandRecordUpdates
+  passLowerCodata
+    >-> generateDebugArtifacts "LowerCodata"
+    >-> passExpandRecordUpdates
     >-> generateDebugArtifacts "ExpandRecordUpdates"
     >-> passNormalizeAST
     >-> generateDebugArtifacts "NormalizeAST"

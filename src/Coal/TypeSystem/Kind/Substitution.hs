@@ -10,6 +10,7 @@ module Coal.TypeSystem.Kind.Substitution (
 import Coal.Common.Environment (Environment (..), mapEnvironment)
 import Coal.Compiler.Build (Build (..), InstanceMap)
 import Coal.Compiler.Build.NameEntry
+import Coal.Language.Codata.Field (CodataField (..))
 import Coal.Language.Data.Constructor (DataConstructor (..))
 import Coal.Language.Definition
 import Coal.Language.Expression (Clause (..), CompiledClause (..), DoStatement (..), Expression (..))
@@ -223,6 +224,18 @@ instance KindSubstitutable (DataConstructor TypeIndex Kind (Type TypeIndex Kind)
   replaceVariables DataConstructor{..} =
     DataConstructor{constructorScheme = replaceVariables constructorScheme, ..}
 
+instance (KindSubstitutable k, KindSubstitutable t, Ord k) => KindSubstitutable (CodataField Parameter k t) where
+  applyKinds sub CodataField{..} =
+    CodataField{fieldScheme = applyKinds sub fieldScheme, ..}
+  replaceVariables CodataField{..} =
+    CodataField{fieldScheme = replaceVariables fieldScheme, ..}
+
+instance KindSubstitutable (CodataField TypeIndex Kind (Type TypeIndex Kind)) where
+  applyKinds sub CodataField{..} =
+    CodataField{fieldScheme = applyKinds sub fieldScheme, ..}
+  replaceVariables CodataField{..} =
+    CodataField{fieldScheme = replaceVariables fieldScheme, ..}
+
 instance KindSubstitutable (Module a Kind ()) where
   applyKinds sub Module{..} =
     Module
@@ -240,6 +253,8 @@ instance KindSubstitutable (Definition a Kind ()) where
     \case
       DType a name def ->
         DType a name (applyKinds sub def)
+      DCotype a name def ->
+        DCotype a name (applyKinds sub def)
       DTypeAlias a name def ->
         DTypeAlias a name (applyKinds sub def)
       DFunction a name def ->
@@ -268,6 +283,8 @@ instance KindSubstitutable (Definition a Kind ()) where
     \case
       DType a name def ->
         DType a name (replaceVariables def)
+      DCotype a name def ->
+        DCotype a name (replaceVariables def)
       DTypeAlias a name def ->
         DTypeAlias a name (replaceVariables def)
       DFunction a name def ->
@@ -310,6 +327,8 @@ instance KindSubstitutable (Expression a Kind ()) where
         EIf a () (applyKinds sub e1) (applyKinds sub e2) (applyKinds sub e3)
       ERecord a () d e ->
         ERecord a () (applyKinds sub d) (applyKinds sub e)
+      ECodata a () d ->
+        ECodata a () (applyKinds sub d)
       ERecordUpdate a () e d ->
         ERecordUpdate a () (applyKinds sub e) (applyKinds sub d)
       EListCons a () e1 e2 ->
@@ -459,6 +478,18 @@ instance KindSubstitutable (TypeDefinition a Kind ()) where
     TypeDefinition
       { typeDefinitionParameters = replaceVariables typeDefinitionParameters
       , typeDefinitionConstructors = replaceVariables typeDefinitionConstructors
+      }
+
+instance KindSubstitutable (CotypeDefinition a Kind ()) where
+  applyKinds sub CotypeDefinition{..} =
+    CotypeDefinition
+      { cotypeDefinitionParameters = applyKinds sub cotypeDefinitionParameters
+      , cotypeDefinitionFields = applyKinds sub cotypeDefinitionFields
+      }
+  replaceVariables CotypeDefinition{..} =
+    CotypeDefinition
+      { cotypeDefinitionParameters = replaceVariables cotypeDefinitionParameters
+      , cotypeDefinitionFields = replaceVariables cotypeDefinitionFields
       }
 
 instance KindSubstitutable (FunctionDefinition a Kind ()) where
@@ -626,6 +657,7 @@ instance KindSubstitutable (Build a) where
           , buildTraits = applyKinds sub buildTraits
           , buildInstances = mapEnvironment (Map.mapKeys (applyKinds sub) . Map.map (applyKinds sub)) buildInstances
           , buildAliases = applyKinds sub buildAliases
+          , buildCodataFields = applyKinds sub buildCodataFields
           , ..
           }
   replaceVariables =
@@ -638,6 +670,7 @@ instance KindSubstitutable (Build a) where
           , buildTraits = replaceVariables buildTraits
           , buildInstances = mapEnvironment (Map.mapKeys replaceVariables . Map.map replaceVariables) buildInstances
           , buildAliases = replaceVariables buildAliases
+          , buildCodataFields = replaceVariables buildCodataFields
           , ..
           }
 
@@ -738,6 +771,20 @@ instance KindSubstitutable (AliasEntry a) where
           , aliasEntryParams = replaceVariables aliasEntryParams
           , ..
           }
+
+instance KindSubstitutable (CodataFieldEntry a) where
+  applyKinds sub CodataFieldEntry{..} =
+    CodataFieldEntry
+      { codataFieldEntryCotypeParams = applyKinds sub codataFieldEntryCotypeParams
+      , codataFieldEntryScheme = applyKinds sub codataFieldEntryScheme
+      , ..
+      }
+  replaceVariables CodataFieldEntry{..} =
+    CodataFieldEntry
+      { codataFieldEntryCotypeParams = replaceVariables codataFieldEntryCotypeParams
+      , codataFieldEntryScheme = replaceVariables codataFieldEntryScheme
+      , ..
+      }
 
 instance KindSubstitutable NameEntry where
   applyKinds sub =

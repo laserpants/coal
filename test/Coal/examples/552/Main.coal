@@ -1,0 +1,19 @@
+module Main {
+
+  import namespace IO
+
+  cotype Beam<a> = { Head : a, Tail : Beam<a> }
+
+  cotype If<a> = { If : a -> a -> a }
+
+  let if_true  : If<a> = { If = fn(a, b) => a }
+  let if_false : If<a> = { If = fn(a, b) => b, Baz = 4 }
+
+  let x = if_true
+
+  let result = x.If(5, 4)   // 5
+
+  fun main() =
+    IO.println_int32(result)
+
+}

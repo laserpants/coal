@@ -1,0 +1,16 @@
+module Main {
+
+  import namespace IO
+  import Beam(If)
+
+  let if_true  : If<a> = { If = fn(a, b) => a }
+  let if_false : If<a> = { If = fn(a, b) => b }
+
+  let x = if_true
+
+  let result = x.If(111, 4)   // 5
+
+  fun main() =
+    IO.println_int32(result)
+
+}

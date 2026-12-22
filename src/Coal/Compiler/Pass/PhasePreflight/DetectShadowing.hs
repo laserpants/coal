@@ -107,6 +107,8 @@ instance (Data t) => ShadowingContext (Expression Metadata () t) where
       ERecord _ _ d e -> do
         traverse_ (detectShadowing names) d
         traverse_ (detectShadowing names) e
+      ECodata _ _ d ->
+        traverse_ (detectShadowing names) d
       ESelect _ _ e ->
         detectShadowing names e
       EFocus _ _ _ _ e1 e2 -> do

@@ -9,6 +9,7 @@ not re-exported - import them explicitly when needed.
 -}
 module Coal.Language (
   module Coal.Language.Data.Constructor,
+  module Coal.Language.Codata.Field,
   module Coal.Language.Type.Indexed,
   module Coal.Language.HasKind,
   module Coal.Language.HasType,
@@ -31,6 +32,7 @@ module Coal.Language (
   module Coal.Language.Module,
 ) where
 
+import Coal.Language.Codata.Field
 import Coal.Language.Data.Constructor
 import Coal.Language.Definition
 import Coal.Language.Expression

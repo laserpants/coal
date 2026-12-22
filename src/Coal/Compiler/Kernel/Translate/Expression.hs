@@ -69,6 +69,8 @@ translateExpression =
         <*> translateExpression e3
     ERecord _ t d me ->
       translateRecord translateExpression t d me
+    ECodata{} ->
+      error "codata expression must be lowered before kernel translation"
     ERecordUpdate{} ->
       error "record update expression was not expanded"
     EListCons _ _ e1 e2 ->

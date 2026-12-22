@@ -13,17 +13,18 @@ import Coal.Language
 import qualified Coal.Parser.BuiltinNames as Builtin
 import Coal.Parser.Common (parseQualifiedConstructor, parseSimpleConstructor)
 import Coal.Parser.Core
-import Coal.Parser.Identifier (identifier, name)
+import Coal.Parser.Identifier (constructor, identifier, name)
 import Coal.Parser.Metadata (withMetadata)
 import qualified Coal.Parser.Operator as Op
 import Coal.Parser.Pattern (parsePattern, parseUnitPattern)
 import Coal.Parser.Primitive (parsePrimitive)
 import Coal.Parser.Symbol
 import Coal.Parser.Type (parseType)
-import Coal.Parser.Utils (fieldList)
+import Coal.Parser.Utils (fieldList, fieldListWithKey)
 import Control.Monad (void)
 import qualified Control.Monad.Combinators.Expr as Combinators
 import qualified Data.ByteString.Char8 as ByteString
+import Data.Char (isUpper)
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
@@ -151,7 +152,7 @@ considered. Uppercase /fields/ were only ever produced by the removed
 parseSelectorOp :: Parser (Expression Metadata () () -> Expression Metadata () ())
 parseSelectorOp = do
   start <- getSourcePos
-  field <- try (symbol_ "." <* notFollowedBy (char '|')) *> name
+  field <- try (symbol_ "." <* notFollowedBy (char '|')) *> (try constructor <|> name)
   end <- getSourcePos
   pure (\expr -> selector expr (Metadata start end) field)
 
@@ -343,14 +344,22 @@ parseLambdaExpression =
     pure (\loc -> ELambda loc ps e)
 
 parseRecordExpression :: Parser (Expression Metadata () ())
-parseRecordExpression = do
+parseRecordExpression =
   withMetadata $ do
     braces $ do
-      fields <- fieldList parseExpression "="
-      tail_ <- optional rest
-      pure (\loc -> ERecord loc () (Map.fromList fields) tail_)
+      fields <- fieldListWithKey (try constructor <|> name) parseExpression "="
+      let names = fst <$> fields
+      if all isCodataFieldName names
+        then pure (\loc -> ECodata loc () (Map.fromList fields))
+        else
+          if all (not . isCodataFieldName) names
+            then do
+              tail_ <- optional rest
+              pure (\loc -> ERecord loc () (Map.fromList fields) tail_)
+            else fail "record literal mixes codata (uppercase) and record (lowercase) fields"
  where
   rest = pipe >> parseExpression
+  isCodataFieldName n = isUpper (Text.head n)
 
 parseTupleExpression :: Parser (Expression Metadata () ())
 parseTupleExpression = do

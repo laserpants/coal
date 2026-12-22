@@ -10,4 +10,6 @@ data ConstraintsGenError a
   | EDataConstructorArityMismatch a Name Int Int
   | EIllFormedTypeAnnotation (TypeAnnotationError a)
   | EFoldPatternInRegularMatch a
+  | ENoCodataField a Name
+  | EMixedCodataFields a
   deriving (Show, Eq, Ord, Read)

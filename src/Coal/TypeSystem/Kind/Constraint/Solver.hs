@@ -3,7 +3,7 @@ module Coal.TypeSystem.Kind.Constraint.Solver (solveKindConstraints) where
 import Coal.TypeSystem.Kind.Constraint (KindConstraint (..))
 import Coal.TypeSystem.Kind.Error (KindError (..))
 import Coal.TypeSystem.Kind.Substitution (KindSubstitutable (..), KindSubstitution (..))
-import Coal.TypeSystem.Kind.Unification
+import Coal.TypeSystem.Kind.Unification (KindUnifier (kindUnifierMonad), unifyKinds)
 
 {- | Solve kind constraints in order, applying each discovered substitution to the
 remaining constraints.

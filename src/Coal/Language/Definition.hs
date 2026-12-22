@@ -10,13 +10,14 @@ Module: Coal.Language.Definition
 Internal representation of module-level declarations in Coal source programs.
 
 A Definition represents any construct that can appear at the top level of a
-module, including data types, type aliases, functions, folds, imports, traits,
-and trait instances.
+module, including data and codata types, type aliases, functions, folds,
+imports, traits, and trait instances.
 -}
 module Coal.Language.Definition (
   Definition (..),
   FunctionGroupDefinition (..),
   TypeDefinition (..),
+  CotypeDefinition (..),
   FunctionDefinition (..),
   FoldDefinition (..),
   LetDefinition (..),
@@ -27,6 +28,7 @@ module Coal.Language.Definition (
   instanceDefinitionTrait,
 ) where
 
+import Coal.Language.Codata.Field (CodataField (..))
 import Coal.Language.Data.Constructor (DataConstructor (..))
 import Coal.Language.Expression (Clause, Expression)
 import Coal.Language.Module.Import (Import (..))
@@ -60,6 +62,25 @@ data TypeDefinition a k t = TypeDefinition
     )
 
 instance (Binary a, Binary k, Binary t) => Binary (TypeDefinition a k t)
+
+data CotypeDefinition o k t = CotypeDefinition
+  { cotypeDefinitionParameters :: [Parameter k]
+  , cotypeDefinitionFields :: [CodataField Parameter k (Type Parameter k)]
+  }
+  deriving
+    ( Show
+    , Eq
+    , Ord
+    , Read
+    , Functor
+    , Foldable
+    , Traversable
+    , Data
+    , Typeable
+    , Generic
+    )
+
+instance (Binary a, Binary k, Binary t) => Binary (CotypeDefinition a k t)
 
 data FunctionGroupDefinition a k t = FunctionGroupDefinition
   { functionGroupDefinitionMetadata :: a
@@ -227,6 +248,8 @@ instance (Binary a, Binary k) => Binary (AliasDefinition a k)
 data Definition a k t
   = -- | Type definition
     DType a Name (TypeDefinition a k t)
+  | -- | Codata type definition
+    DCotype a Name (CotypeDefinition a k t)
   | -- | Type alias
     DTypeAlias a Name (AliasDefinition a k)
   | -- | Function definition

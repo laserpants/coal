@@ -1,0 +1,5 @@
+module Beam {
+
+  cotype If<a> = { If : a -> a -> a }
+
+}

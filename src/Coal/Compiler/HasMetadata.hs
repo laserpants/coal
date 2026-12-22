@@ -31,6 +31,7 @@ instance HasMetadata (Expression Metadata () t) where
       EIf a _ _ _ _ -> a
       EOperator a _ _ -> a
       ERecord a _ _ _ -> a
+      ECodata a _ _ -> a
       ERecordUpdate a _ _ _ -> a
       EListCons a _ _ _ -> a
       EListLiteral a _ _ -> a
@@ -93,6 +94,9 @@ instance HasMetadata (InferenceRule k Metadata) where
       RuleRecordField a _ _ -> a
       RuleRecordLacks a _ _ -> a
       RuleTailRow a _ _ -> a
+      RuleCodataEquality a _ _ -> a
+      RuleCodataField a _ _ -> a
+      RuleCodataSelect a _ _ -> a
       RuleFoldType a -> a
       RuleOrConstraint a _ _ -> a
       RuleTraitInstance a _ _ -> a
@@ -105,6 +109,8 @@ instance HasMetadata (ConstraintsGenError Metadata) where
       EDataConstructorArityMismatch a _ _ _ -> a
       EIllFormedTypeAnnotation err -> getMetadata err
       EFoldPatternInRegularMatch a -> a
+      ENoCodataField a _ -> a
+      EMixedCodataFields a -> a
 
 instance HasMetadata (TypeAnnotationError Metadata) where
   getMetadata =
@@ -123,6 +129,7 @@ instance HasMetadata (Definition Metadata k ()) where
   getMetadata =
     \case
       DType a _ _ -> a
+      DCotype a _ _ -> a
       DTypeAlias a _ _ -> a
       DFunction a _ _ -> a
       DFunctionGroup a _ _ -> a

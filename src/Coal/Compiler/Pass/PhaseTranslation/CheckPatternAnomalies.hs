@@ -130,6 +130,8 @@ instance PatternContext (Expression Metadata k t) where
       ERecord _ _ d me -> do
         traverse_ checkPatternAnomalies d
         traverse_ checkPatternAnomalies me
+      ECodata _ _ d ->
+        traverse_ checkPatternAnomalies d
       ERecordUpdate _ _ e d -> do
         checkPatternAnomalies e
         traverse_ checkPatternAnomalies d

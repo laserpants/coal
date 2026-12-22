@@ -85,6 +85,8 @@ data Expression a s t
     EFFICall a t (Label (Type Parameter s)) [Expression a s t] (Expression a s t)
   | -- | Do-notation block
     EDoBlock a (NonEmpty (DoStatement a s t))
+  | -- | Codata record
+    ECodata a t (Dictionary (Expression a s t))
   deriving
     ( Show
     , Eq
@@ -207,6 +209,8 @@ instance (Ord t, Data a, Data s, Data t) => FreeVars (Expression a s t) t where
         mempty
       ERecord _ _ fields rest ->
         freeIn fields <> freeIn rest
+      ECodata _ _ fields ->
+        freeIn fields
       ERecordUpdate _ _ base fields ->
         freeIn base <> freeIn fields
       EListCons _ _ x xs ->

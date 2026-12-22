@@ -124,12 +124,6 @@ expressionSpec = do
     it "accepts an underscore-initial field name" $
       (selectChain <$> parseBody "x._foo") `shouldBe` Right (Just ("x", ["_foo"]))
 
-    it "rejects an uppercase field name" $
-      parseBody "x.Foo" `shouldSatisfy` isLeft
-
-    it "rejects an uppercase field name later in a chain" $
-      parseBody "x.foo.Bar" `shouldSatisfy` isLeft
-
   describe "module-qualified names" $ do
     it "still parses a qualified variable" $
       (variableName <$> parseBody "List.map") `shouldBe` Right (Just "List.map")
@@ -218,9 +212,6 @@ expressionSpec = do
 
     it "rejects a section whose body starts with an application" $
       parseBody "_.(x)" `shouldSatisfy` isLeft
-
-    it "rejects an uppercase field in a section" $
-      parseBody "_.Foo" `shouldSatisfy` isLeft
 
     it "rejects a section in pattern position" $
       parseBody "fn(_.foo) => 0" `shouldSatisfy` isLeft

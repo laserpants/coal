@@ -14,10 +14,8 @@ standard library. Follow these when contributing code.
 5. [Naming](#naming)
 6. [Data types](#data-types)
 7. [Typeclasses and idioms](#typeclasses-and-idioms)
-8. [Compiler pass pattern](#compiler-pass-pattern)
-9. [Kernel normalization pipeline](#kernel-normalization-pipeline)
-10. [Documentation](#documentation)
-11. [Testing](#testing)
+8. [Documentation](#documentation)
+9. [Testing](#testing)
 
 ---
 
@@ -389,95 +387,15 @@ evalUnifier :: Int -> Unifier a -> Either UnificationError a
 
 Apply the same pattern to zero-argument functions that are purely aliases.
 
----
 
-## Compiler pass pattern
+## Compiler passes and kernel pipeline
 
-The compiler defines passes as `newtype Pass a m i o` in
-`Coal.Compiler.Pass`, where `i -> CompilerT a m o`:
+Documentation about the compiler pass pattern (`Coal.Compiler.Pass`) and the
+kernel normalization pipeline (`Coal.Kernel.Pipeline`) has moved to
+[docs/compiler/pass-audit/README.md](docs/compiler/pass-audit/README.md).
 
-```haskell
-newtype Pass a m i o = Pass {runPass :: i -> CompilerT a m o}
-```
-
-Passes are composed with the `>->` operator:
-
-```haskell
-(>->) :: (MonadIO m) => Pass a m p q -> Pass a m q r -> Pass a m p r
-```
-
-Use `mapPass` to apply a pass element-wise to a list (for `[BuildEnvelope i]`)
-and `liftPass` to lift a pass into the `BuildEnvelope` wrapper.
-
-Each phase module exports a single top-level pass value, typically named
-`phase<Name>` or `pass<Name>`:
-
-```haskell
-module Coal.Compiler.Pass.PhaseTranslation (phaseTranslation) where
-
-phaseTranslation :: (MonadIO m) => Pass Metadata m (Module Metadata Kind IndexedType) (Module Metadata Kind IndexedType)
-phaseTranslation =
-  passNormalizeAST
-    >-> passDesugarPatterns
-    >-> passExpandGuards
-    -- ...
-```
-
-The full pipeline is composed in `Coal.Compiler.Pipeline`:
-
-```haskell
-pipeline =
-  timed "Parsing" phaseParsing
-    >-> timed "Preflight" phasePreflight
-    >-> phaseMainPasses (phaseTypeChecking >-> phaseTranslation)
-    >-> timed "Kernel translate" (mapPass passKernelTranslate)
-    >-> timed "Kernel codegen" passKernelCodegen
-    >-> timed "Linking" passLinking
-```
-
----
-
-## Kernel normalization pipeline
-
-The kernel normalization pipeline operates within the `PipelineT` monad
-(defined in `Coal.Kernel.Pipeline`), which wraps
-`StateT PipelineState (ExceptT PipelineError m)`. A `Pass m i o` is
-`i -> PipelineT m o`. Passes are composed with `>=>` (Kleisli fish).
-
-The pipeline proceeds through three stages:
-
-### 1. Structural normalization (`structuralNorm`)
-1. `localNameCanonicalization` — alpha-rename locals to unique names (`x.n`)
-2. `lambdaFlattening` — collapse nested lambdas:
-   `fn(a) => fn(b) => e` → `fn(a, b) => e`
-3. `constructorSaturation` — eta-expand partial constructor applications
-
-### 2. Functional normalization (`functionalNorm`)
-4. `lambdaLifting` — lift lambda expressions to top-level definitions
-5. `topLevelFunctionNormalization` — merge function-body lambdas; promote
-   constant lambdas
-6. `functionResultsSaturation` — eta-expand functions whose result type is a
-   function type
-
-### 3. Control-flow normalization (`controlFlowNorm`)
-7. `logicalOperatorTranslation` — desugar `&&` / `||` into `if` expressions
-8. `letBindingSimplification` — eliminate pure-alias `let x = y` bindings
-9. `administrativeNormalForm` — extract every non-atomic sub-expression into
-   a `let`
-
-The full pipeline is `structuralNorm >=> functionalNorm >=> controlFlowNorm`.
-
-### Key invariants
-
-| Invariant | Established by |
-|---|---|
-| **Constructor saturation** | `constructorSaturation` |
-| **Lambda flattening** | `lambdaFlattening` |
-| **Name uniqueness** | `localNameCanonicalization` |
-| **ANF** | `administrativeNormalForm` |
-
-After ANF, every non-atomic sub-expression must be a let-binding, and `EIf`
-and `ECase` appear only in tail position.
+See that document for details on pass composition, pipeline stages, and
+individual normalization passes.
 
 ---
 

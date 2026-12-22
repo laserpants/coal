@@ -101,6 +101,8 @@ instance RewriteContext Expression where
         ERecord a t
           <$> traverse (rewrite name f) d
           <*> traverse (rewrite name f) e
+      ECodata a t d ->
+        ECodata a t <$> traverse (rewrite name f) d
       ERecordUpdate a t e d ->
         ERecordUpdate a t
           <$> rewrite name f e

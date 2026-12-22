@@ -36,6 +36,7 @@ import Coal.Compiler.Metadata (Metadata (..))
 import Coal.Compiler.Pass (Pass (..), mapPass)
 import Coal.Compiler.Stack
 import Coal.Compiler.State (CompilerState (compilerCurrentPath))
+import Coal.Language.Codata.Field (CodataField (..))
 import Coal.Language.Data.Constructor (DataConstructor (..))
 import Coal.Language.Definition
 import Coal.Language.Module
@@ -122,6 +123,8 @@ definitionNames =
   \case
     DType _ name _ ->
       [name]
+    DCotype _ name _ ->
+      [name]
     DTypeAlias _ name _ ->
       [name]
     DFunction _ name _ ->
@@ -146,6 +149,8 @@ typeNames =
   \case
     DType _ name _ ->
       [name]
+    DCotype _ name _ ->
+      [name]
     DTypeAlias _ name _ ->
       [name]
     DTrait _ name _ ->
@@ -159,6 +164,10 @@ memberMap =
     DType _ name def ->
       [ (name, constructorName c)
       | c <- typeDefinitionConstructors def
+      ]
+    DCotype _ name def ->
+      [ (name, fieldName f)
+      | f <- cotypeDefinitionFields def
       ]
     DTrait _ name def ->
       [ (name, traitDefinitionInterfaceEntryName e)

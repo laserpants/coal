@@ -3131,6 +3131,28 @@ e2eSpec = do
       res <- runSpec "test/Coal/examples/550" ["Main.coal"]
       res `shouldBe` Left TypeError
 
+  -- 551: codata field access (`x.If(5, 4)`) must force the selected thunk.
+  -- `if_true` church-encodes `true`, so `If` applied to (a, b) returns `a`.
+  describe "551" $
+    expectOutput
+      "5"
+      "test/Coal/examples/551"
+      [ "Main.coal"
+      ]
+
+  describe "552" $ do
+    it "is TypeError" $ do
+      res <- runSpec "test/Coal/examples/552" ["Main.coal"]
+      res `shouldBe` Left TypeError
+
+  describe "553" $
+    expectOutput
+      "111"
+      "test/Coal/examples/553"
+      [ "Main.coal"
+      , "Beam.coal"
+      ]
+
 expectOutput :: String -> String -> [FilePath] -> Spec
 expectOutput expt srcPath files =
   it ("\"" <> expt <> "\"") $ do

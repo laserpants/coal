@@ -220,6 +220,8 @@ instance (HasKind (Type Parameter k), CoalPretty k, Dot t, Dot k, Show k) => Dot
     \case
       DType _ name def ->
         emitDefinition name "DType" def
+      DCotype _ name def ->
+        emitDefinition name "DCotype" def
       DTypeAlias _ name def ->
         emitDefinition name "DTypeAlias" def
       DFunction _ name def ->
@@ -258,6 +260,15 @@ instance (HasKind (Type Parameter k), CoalPretty k, Dot k, Show k) => Dot (TypeD
         dotId <- emitShape EllipseShape "TypeDefinition"
         emitEdges dotId typeDefinitionParameters
         emitEdges dotId typeDefinitionConstructors
+        return dotId
+
+instance (HasKind (Type Parameter k), CoalPretty k, Dot k, Show k) => Dot (CotypeDefinition a k t) where
+  toDot =
+    \case
+      CotypeDefinition{..} -> do
+        dotId <- emitShape EllipseShape "CotypeDefinition"
+        emitEdges dotId cotypeDefinitionParameters
+        emitEdges dotId cotypeDefinitionFields
         return dotId
 
 annotation :: (Dot t) => t -> DotGen Int
@@ -341,6 +352,14 @@ instance (Dot t, Dot (o k)) => Dot (DataConstructor o k t) where
       DataConstructor{..} -> do
         dotId <- emitNamedShape EllipseShape (Just constructorName) "DataConstructor"
         emitEdge dotId constructorScheme
+        return dotId
+
+instance (Dot t, Dot (o k)) => Dot (CodataField o k t) where
+  toDot =
+    \case
+      CodataField{..} -> do
+        dotId <- emitNamedShape EllipseShape (Just fieldName) "CodataField"
+        emitEdge dotId fieldScheme
         return dotId
 
 instance (Dot k) => Dot (Parameter k) where
@@ -488,6 +507,10 @@ instance (Dot t, Dot (Type Parameter k), Show k, CoalPretty k) => Dot (Expressio
         (id1, id2) <- withTypeInfo t $ emitShape HouseShape "ERecord"
         emitEdge id2 d
         emitEdge id2 me
+        return id1
+      ECodata _ t d -> do
+        (id1, id2) <- withTypeInfo t $ emitShape HouseShape "ECodata"
+        emitEdge id2 d
         return id1
       ERecordUpdate _ t e d -> do
         (id1, id2) <- withTypeInfo t $ emitShape HouseShape "ERecordUpdate"

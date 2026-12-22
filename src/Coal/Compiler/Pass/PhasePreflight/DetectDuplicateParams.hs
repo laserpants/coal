@@ -185,6 +185,8 @@ instance DuplicateParamsContext (Expression Metadata () t) where
       ERecord _ _ d me -> do
         traverse_ detectDuplicateParams d
         detectDuplicateParams me
+      ECodata _ _ d ->
+        traverse_ detectDuplicateParams d
       ERecordUpdate _ _ e d -> do
         detectDuplicateParams e
         traverse_ detectDuplicateParams d

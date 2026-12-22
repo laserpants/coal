@@ -67,6 +67,9 @@ module Coal.Compiler.Build (
   -- * Type alias operations
   insertBuildAlias,
 
+  -- * Codata field operations
+  insertBuildCodataField,
+
   -- * Qualified names
   setQualifiedNames,
 
@@ -139,6 +142,7 @@ data Build a = Build
   , buildTraits :: Environment (TraitEntry a)
   , buildInstances :: Environment (InstanceMap (InstanceEntry a))
   , buildAliases :: Environment (AliasEntry a)
+  , buildCodataFields :: Environment (CodataFieldEntry a)
   , buildDependencies :: [Path]
   , buildQualifiedNames :: Environment Name
   , buildBitcode :: Maybe ByteString
@@ -170,6 +174,7 @@ emptyBuild =
     , buildTraits = mempty
     , buildInstances = mempty
     , buildAliases = mempty
+    , buildCodataFields = mempty
     , buildDependencies = mempty
     , buildQualifiedNames = mempty
     , buildBitcode = Nothing
@@ -452,6 +457,17 @@ overBuildAliases f Build{..} =
 -- | Register a type alias definition
 insertBuildAlias :: Name -> AliasEntry a -> Build a -> Build a
 insertBuildAlias name = overBuildAliases . Environment.insert name
+
+overBuildCodataFields :: (Environment (CodataFieldEntry a) -> Environment (CodataFieldEntry a)) -> Build a -> Build a
+overBuildCodataFields f Build{..} =
+  Build
+    { buildCodataFields = f buildCodataFields
+    , ..
+    }
+
+-- | Register a codata field (destructor), mapping it to its owning cotype.
+insertBuildCodataField :: Name -> CodataFieldEntry a -> Build a -> Build a
+insertBuildCodataField name = overBuildCodataFields . Environment.insert name
 
 -- -----------------------------------------------------------------------------
 

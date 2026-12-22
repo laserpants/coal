@@ -14,6 +14,7 @@ aliases with their metadata during compilation.
 -}
 module Coal.Compiler.Build.NameEntry (
   DataConstructorEntry (..),
+  CodataFieldEntry (..),
   TypeConstructorEntry (..),
   TraitEntry (..),
   InstanceEntry (..),
@@ -53,11 +54,23 @@ data DataConstructorEntry a = DataConstructorEntry
 
 instance (Binary a) => Binary (DataConstructorEntry a)
 
+data CodataFieldEntry a = CodataFieldEntry
+  { codataFieldEntryMetaData :: a
+  , codataFieldEntryName :: Name
+  , codataFieldEntryCotypeName :: Name
+  , codataFieldEntryCotypeParams :: [Parameter Kind]
+  , codataFieldEntryScheme :: Scheme Parameter Kind (Type Parameter Kind)
+  }
+  deriving (Show, Eq, Ord, Read, Generic, Functor, Foldable, Traversable)
+
+instance (Binary a) => Binary (CodataFieldEntry a)
+
 data TypeConstructorEntry a = TypeConstructorEntry
   { typeConstructorEntryMetadata :: a
   , typeConstructorEntryName :: Name
   , typeConstructorEntryKind :: Kind
   , typeConstructorEntryDataConstructors :: [Name]
+  , typeConstructorEntryMembers :: [Name]
   }
   deriving (Show, Eq, Ord, Read, Generic, Functor, Foldable, Traversable)
 

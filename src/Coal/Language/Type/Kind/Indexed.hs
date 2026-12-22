@@ -12,6 +12,7 @@ module Coal.Language.Type.Kind.Indexed (ToKindIndexed (..)) where
 
 import Coal.Common.Label (Label (..))
 import Coal.Common.Supply (Supply (..), supplied)
+import Coal.Language.Codata.Field (CodataField (..))
 import Coal.Language.Data.Constructor (DataConstructor (..))
 import Coal.Language.Definition
 import Coal.Language.Expression (Clause (..), CompiledClause (..), DoStatement (..), Expression (..))
@@ -56,6 +57,8 @@ instance ToKindIndexed (Definition a k ()) (Definition a Kind ()) where
     \case
       DType loc name def ->
         DType loc name <$> toKindIndexed def
+      DCotype loc name def ->
+        DCotype loc name <$> toKindIndexed def
       DTypeAlias loc name def ->
         DTypeAlias loc name <$> toKindIndexed def
       DFunction loc name def ->
@@ -82,6 +85,14 @@ instance ToKindIndexed (TypeDefinition a k t) (TypeDefinition a Kind u) where
         TypeDefinition
           <$> toKindIndexed typeDefinitionParameters
           <*> toKindIndexed typeDefinitionConstructors
+
+instance ToKindIndexed (CotypeDefinition a k t) (CotypeDefinition a Kind u) where
+  toKindIndexed =
+    \case
+      CotypeDefinition{..} ->
+        CotypeDefinition
+          <$> toKindIndexed cotypeDefinitionParameters
+          <*> toKindIndexed cotypeDefinitionFields
 
 instance ToKindIndexed (FunctionDefinition a k ()) (FunctionDefinition a Kind ()) where
   toKindIndexed =
@@ -161,6 +172,12 @@ instance (ToKindIndexed t u, ToKindIndexed (o k) (o Kind), Ord (o Kind)) => ToKi
         DataConstructor constructorName constructorArity
           <$> toKindIndexed constructorScheme
 
+instance (ToKindIndexed t u, ToKindIndexed (o k) (o Kind), Ord (o Kind)) => ToKindIndexed (CodataField o k t) (CodataField o Kind u) where
+  toKindIndexed =
+    \case
+      CodataField{..} ->
+        CodataField fieldName <$> toKindIndexed fieldScheme
+
 instance (ToKindIndexed t u) => ToKindIndexed (Trait t) (Trait u) where
   toKindIndexed =
     \case
@@ -209,6 +226,8 @@ instance ToKindIndexed (Expression a k ()) (Expression a Kind ()) where
         EOperator a <$> toKindIndexed t <*> pure op
       ERecord a t d e ->
         ERecord a <$> toKindIndexed t <*> toKindIndexed d <*> toKindIndexed e
+      ECodata a t d ->
+        ECodata a <$> toKindIndexed t <*> toKindIndexed d
       ERecordUpdate a t e d ->
         ERecordUpdate a <$> toKindIndexed t <*> toKindIndexed e <*> toKindIndexed d
       EListCons a t e1 e2 ->

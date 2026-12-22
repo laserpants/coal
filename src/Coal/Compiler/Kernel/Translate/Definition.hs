@@ -38,6 +38,20 @@ translateDefinition =
             | DataConstructor cName _ (Forall _ _ cType) <- ctors
             ]
       pure ([Kernel.DData (moduleName <.> typeName) ctorPairs | not (null ctorPairs)])
+    DCotype _ typeName CotypeDefinition{..} -> do
+      moduleName <- asks (kernelEnvironmentModule . compilerKernelEnvironment)
+      let ctorName = moduleName <.> ("$Cotype_" <> typeName)
+          ctorType = translateType (payloadType ~> cotypeType)
+      pure [Kernel.DData (moduleName <.> typeName) [(ctorName, ctorType)]]
+     where
+      cotypeType = case cotypeDefinitionParameters of
+        [] -> TConstructor (foldKindOf KType cotypeDefinitionParameters) typeName
+        p : ps -> applyTypeArgs KType (TConstructor (foldKindOf KType cotypeDefinitionParameters) typeName) (TVariable <$> (p :| ps))
+      payloadType = TRecord (TRow (foldr (\(n, t) acc -> RExtend n t acc) RNil thunkedFieldTypes))
+      thunkedFieldTypes =
+        [ ("$_" <> fieldName, TIntrinsic IUnit ~> schemeTypeBody fieldScheme)
+        | CodataField{..} <- cotypeDefinitionFields
+        ]
     DFunction _ name FunctionDefinition{..} -> do
       qs <- traverse translatePattern (toList functionDefinitionPatterns)
       f <- withLocalNames (nkLabelName <$> qs) (translateExpression functionDefinitionExpression)

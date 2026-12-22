@@ -36,6 +36,13 @@ moduleKindEnvironment Module{moduleDefinitions} = do
             , KArrow (kindOf traitDefinitionParameter) KTrait
             )
           ]
+      DCotype _ name CotypeDefinition{cotypeDefinitionParameters} ->
+        pure
+          [
+            ( name
+            , foldKindOf KType cotypeDefinitionParameters
+            )
+          ]
       DType _ name TypeDefinition{typeDefinitionParameters} ->
         pure
           [

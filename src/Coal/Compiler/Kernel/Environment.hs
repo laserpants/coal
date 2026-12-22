@@ -35,6 +35,7 @@ qualifyName name = do
 isFinal :: Name -> Set Name -> Bool
 isFinal name localNames
   | name == "_" = True
+  | "$Cotype_" `isPrefixOf` name = False
   | Text.head name == '$' = True
   | isBuiltin name = True
   | name `Set.member` localNames = True

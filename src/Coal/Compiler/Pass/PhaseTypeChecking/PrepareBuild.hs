@@ -81,7 +81,8 @@ import Control.Monad.Writer (Writer, execWriter, tell)
 import Data.Data (Data)
 import Data.Generics.Uniplate.Data (transformM)
 import Data.List (intersect)
-import Data.List.NonEmpty (NonEmpty)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Set (Set, (\\))
 import qualified Data.Set as Set
@@ -107,6 +108,9 @@ insertDataConstructor name entry = modify (Build.insertBuildDataConstructor name
 
 insertTypeConstructor :: (Monad m) => Name -> TypeConstructorEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
 insertTypeConstructor name entry = modify (Build.insertBuildTypeConstructor name entry)
+
+insertCodataField :: (Monad m) => Name -> CodataFieldEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
+insertCodataField name entry = modify (Build.insertBuildCodataField name entry)
 
 insertFold :: (Monad m) => Name -> ReaderT (ExportList a) (StateT (Build a) m) ()
 insertFold name = modify (Build.insertBuildFold name)
@@ -179,6 +183,7 @@ prepareDefinitions defs = do
       , typeConstructorEntryName = "List"
       , typeConstructorEntryKind = KArrow KType KType
       , typeConstructorEntryDataConstructors = ["::", "mempty"]
+      , typeConstructorEntryMembers = ["::", "mempty"]
       }
   insertNameEntry (NName "Zero" (Forall mempty mempty (TIntrinsic INat)))
   insertDataConstructor "Zero" $
@@ -293,7 +298,12 @@ prepareDefinitions defs = do
   -- against the current module (e.g. Main.Comparable$List<a>$(==)) instead of
   -- the source module (e.g. List.Comparable$List<a>$(==)), causing linker errors.
   stdlibInstanceQNames <- concatForM ((Path . pure) <$> builtinModulesPaths) $ \path -> do
-    Build{buildNames = importNames, buildInstances = importInstances, buildExportedNames = buildExportedNames'} <- lift $ lift $ importedBuild path
+    Build
+      { buildNames = importNames
+      , buildInstances = importInstances
+      , buildExportedNames = buildExportedNames'
+      } <-
+      lift $ lift $ importedBuild path
     generateQualifiedInstanceNames path importNames buildExportedNames' (Environment.toList importInstances)
   -- Generate qualified name mappings for instance members by their defining
   -- module. Instances are imported globally (step 8) regardless of which names
@@ -400,7 +410,14 @@ qualifiedImports Build{..} =
                       if Path ["Builtin$"] == path
                         then pure []
                         else do
-                          Build{buildTraits = importTraits, buildNames = importNames, buildInstances = importInstances, buildExportedNames = importExportedNames, buildQualifiedNames = importQualifiedNames} <- lift $ lift $ importedBuild path
+                          Build
+                            { buildTraits = importTraits
+                            , buildNames = importNames
+                            , buildInstances = importInstances
+                            , buildExportedNames = importExportedNames
+                            , buildQualifiedNames = importQualifiedNames
+                            } <-
+                            lift $ lift $ importedBuild path
                           case Environment.lookup traitName importTraits of
                             Just TraitEntry{..} -> do
                               -- Trait member accessors (e.g. @Coal.Functor.map@) are
@@ -452,19 +469,26 @@ qualifiedImports Build{..} =
                 <> nsi
           TypeImport _ name names ->
             case Environment.lookup name buildTypeConstructors of
-              Just TypeConstructorEntry{..} -> do
-                let dataConstructors =
-                      if ["*"] == names
-                        then typeConstructorEntryDataConstructors
-                        else names `intersect` typeConstructorEntryDataConstructors
-                    ns1 = [(n, principalPath path <.> n) | n <- dataConstructors]
+              Just entry@TypeConstructorEntry{..} -> do
+                -- A cotype's hidden constructor is imported unconditionally, so it
+                -- must always be qualified; for a data type the qualified set is
+                -- the (member-list-selected) constructors.
+                let available
+                      | isCotype entry || ["*"] == names = typeConstructorEntryDataConstructors
+                      | otherwise = names `intersect` typeConstructorEntryDataConstructors
+                    ns1 = [(n, principalPath path <.> n) | n <- available]
                 Build{buildInstances = importInstances, buildExportedNames = buildExportedNames'} <- lift $ lift $ importedBuild path
                 ns2 <- generateQualifiedInstanceNames path buildNames buildExportedNames' (typeInstances name importInstances)
                 pure (ns1 <> ns2)
               _ ->
                 case Environment.lookup name buildTraits of
                   Just TraitEntry{..} -> do
-                    Build{buildInstances = importInstances, buildExportedNames = buildExportedNames', buildQualifiedNames = importQualifiedNames} <- lift $ lift $ importedBuild path
+                    Build
+                      { buildInstances = importInstances
+                      , buildExportedNames = buildExportedNames'
+                      , buildQualifiedNames = importQualifiedNames
+                      } <-
+                      lift $ lift $ importedBuild path
                     -- As above for 'NameImport': qualify trait member accessors via
                     -- the imported module's 'buildQualifiedNames' so that members of a
                     -- re-exported (but not locally declared) trait resolve to the
@@ -477,7 +501,13 @@ qualifiedImports Build{..} =
                   _ ->
                     pure mempty
     DNamespaceImport _ path -> do
-      Build{buildExportedNames = exportedNames, buildExportedMembers = exportedMembers, buildNames = importNames, buildInstances = importInstances} <- lift $ lift $ importedBuild path
+      Build
+        { buildExportedNames = exportedNames
+        , buildExportedMembers = exportedMembers
+        , buildNames = importNames
+        , buildInstances = importInstances
+        } <-
+        lift $ lift $ importedBuild path
       namespaces <- lift $ lift $ gets (configPackageNamespaces . compilerConfig)
       let fullPathName = principalPath path
           -- Reverse the package namespace map to recover the short (pre-prefix)
@@ -513,7 +543,7 @@ qualified name path = principalPath path <> "." <> name
 Used by 'expandExports' to resolve the wildcard member list of a trait export
 (@Trait@ -> @Trait(member1, member2, ...)@).
 -}
-traitInterfaces :: [Definition a Kind ()] -> Map.Map Name [Name]
+traitInterfaces :: [Definition a Kind ()] -> Map Name [Name]
 traitInterfaces defs =
   Map.fromList
     [ (name, traitDefinitionInterfaceEntryName <$> traitDefinitionInterface)
@@ -533,7 +563,7 @@ left untouched.  This pass turns the wildcard into the concrete member set:
 Running this before data constructors are collected is what makes the export
 list gate constructor visibility.
 -}
-expandExports :: (Monad m) => Map.Map Name [Name] -> ReaderT (ExportList a) (StateT (Build a) (CompilerT a m)) (ExportList a)
+expandExports :: (Monad m) => Map Name [Name] -> ReaderT (ExportList a) (StateT (Build a) (CompilerT a m)) (ExportList a)
 expandExports traitInterfaces' = do
   exportList <- ask
   Build{buildTypeConstructors, buildAliases} <- get
@@ -546,9 +576,10 @@ expandExports traitInterfaces' = do
           \case
             TypeExport loc name ["*"] -> do
               case Environment.lookup name buildTypeConstructors of
-                -- Data types: export all of their constructor names
+                -- Data types: export all of their constructor names; codata
+                -- types: export all of their field names.
                 Just TypeConstructorEntry{..} ->
-                  return (TypeExport loc name typeConstructorEntryDataConstructors)
+                  return (TypeExport loc name typeConstructorEntryMembers)
                 Nothing ->
                   case Environment.lookup name buildAliases of
                     -- Type aliases have no members of their own
@@ -590,73 +621,156 @@ unexportedConstructors ["*"] _ _ = []
 unexportedConstructors ctors available exported =
   [ctor | ctor <- ctors, ctor `elem` available, not (ctor `Set.member` exported)]
 
-collectTypeConstructors :: (Monad m) => Map.Map Name Path -> Definition a Kind () -> ReaderT (ExportList a) (StateT (Build a) (CompilerT a m)) (Map.Map Name Path)
-collectTypeConstructors importSources = \case
-  DType loc name TypeDefinition{..} -> do
-    build <- get
-    let existingKind
-          | Environment.contains name (buildTypeConstructors build) = Just "type"
-          | Environment.contains name (buildTraits build) = Just "trait"
-          | Environment.contains name (buildAliases build) = Just "type alias"
-          | otherwise = Nothing
-    case existingKind of
-      Just k ->
-        lift $ lift $ do
-          currentPath <- gets compilerCurrentPath
-          tellErrors [DuplicateTypeName name k (ErrorLocation (principalPath currentPath) loc)]
-          throwError PreflightFailure
-      Nothing -> do
-        -- Check for unbound type variables in constructors
-        -- Valid variables are those declared in the type definition parameters
-        -- OR those quantified in the scheme itself (for existential types)
-        let declaredParams = Set.fromList (parameterName <$> typeDefinitionParameters)
-        forM_ typeDefinitionConstructors $ \ctor -> do
-          let scheme_ = constructorScheme ctor
-          let schemeVars = Set.map parameterName (schemeTypeVariables scheme_)
-          let allowedVars = declaredParams <> schemeVars
-          let usedVars = collectTypeVarNames (schemeTypeBody scheme_)
-          let unboundVars = usedVars Set.\\ allowedVars
-          -- Machine is a special builtin with an intentional existential type variable
-          -- The 's' parameter is hidden (not a type parameter) but used in the constructor
-          let isExistentialBuiltin = name == "Machine"
-          unless (Set.null unboundVars || isExistentialBuiltin) $ do
-            forM_ (Set.toList unboundVars) $ \var -> do
-              lift $ lift $ do
-                currentPath <- gets compilerCurrentPath
-                tellErrors
-                  [ UnboundTypeVariable
-                      var
-                      name
-                      (parameterName <$> typeDefinitionParameters)
-                      (ErrorLocation (principalPath currentPath) loc)
-                  ]
-                throwError PreflightFailure
-        insertNameEntry (NType name kind)
-        insertExportedName name
-        insertTypeConstructor name entry
-    return importSources
-   where
-    kind = foldKindOf KType typeDefinitionParameters
-    entry =
-      TypeConstructorEntry
-        { typeConstructorEntryMetadata = loc
-        , typeConstructorEntryName = name
-        , typeConstructorEntryKind = kind
-        , typeConstructorEntryDataConstructors =
-            for typeDefinitionConstructors constructorName
-        }
+{- | Whether a type constructor entry is a cotype.
 
-  -- Special case: Builtin$ is a compiler-internal module that should not be processed
-  -- It's used for bootstrapping and its definitions are handled separately
-  DImport _ (Path ["Builtin$"]) _ -> do
-    return importSources
-  DImport _ path imports -> do
-    Build{buildExportedNames = exportedNames} <- lift $ lift $ importedBuild path
-    foldM (checkAndImportType path exportedNames) importSources imports
-  DNamespaceImport _ _ ->
-    return importSources
-  _ ->
-    return importSources
+A cotype desugars to a single hidden constructor whose name is @\"$Cotype_\"
+prefixed with the cotype name (see 'cotypeConstructor').  The user-visible
+\"members\" of a cotype are its fields, which live in 'typeConstructorEntryMembers'
+rather than in 'typeConstructorEntryDataConstructors'.
+-}
+isCotype :: TypeConstructorEntry a -> Bool
+isCotype TypeConstructorEntry{..} =
+  case typeConstructorEntryDataConstructors of
+    [ctor] -> "$Cotype_" `isPrefixOf` ctor
+    _ -> False
+
+{- | Abort with 'DuplicateTypeName' when @name@ is already in scope as a type,
+trait, or type alias; return normally otherwise.
+
+Shared by @DType@ and @DCotype@ in 'collectTypeConstructors'. The analogous
+guard in 'collectTraits' and the import path in 'insertTypeName' are kept
+separate (they differ in ordering and in whether they respect the export set).
+-}
+checkIfExistingKind ::
+  (Monad m) =>
+  a ->
+  Name ->
+  ReaderT (ExportList a) (StateT (Build a) (CompilerT a m)) ()
+checkIfExistingKind loc name = do
+  build <- get
+  let existingKind
+        | Environment.contains name (buildTypeConstructors build) = Just "type"
+        | Environment.contains name (buildTraits build) = Just "trait"
+        | Environment.contains name (buildAliases build) = Just "type alias"
+        | otherwise = Nothing
+  case existingKind of
+    Just k ->
+      lift $ lift $ do
+        currentPath <- gets compilerCurrentPath
+        tellErrors [DuplicateTypeName name k (ErrorLocation (principalPath currentPath) loc)]
+        throwError PreflightFailure
+    Nothing ->
+      pure ()
+
+collectTypeConstructors :: (Monad m) => Map Name Path -> Definition a Kind () -> ReaderT (ExportList a) (StateT (Build a) (CompilerT a m)) (Map Name Path)
+collectTypeConstructors importSources =
+  \case
+    DCotype loc name CotypeDefinition{..} -> do
+      checkIfExistingKind loc name
+      -- Check for unbound type variables in the codata fields. A field scheme
+      -- quantifies exactly the cotype's own parameters, so a variable is bound
+      -- iff it is declared on the cotype.
+      let declaredParams = Set.fromList (parameterName <$> cotypeDefinitionParameters)
+      forM_ cotypeDefinitionFields $ \CodataField{..} -> do
+        let schemeVars = Set.map parameterName (schemeTypeVariables fieldScheme)
+            allowedVars = declaredParams <> schemeVars
+            usedVars = collectTypeVarNames (schemeTypeBody fieldScheme)
+            unboundVars = usedVars Set.\\ allowedVars
+        unless (Set.null unboundVars) $
+          forM_ (Set.toList unboundVars) $ \var -> do
+            lift $ lift $ do
+              currentPath <- gets compilerCurrentPath
+              tellErrors
+                [ UnboundTypeVariable
+                    var
+                    name
+                    (parameterName <$> cotypeDefinitionParameters)
+                    (ErrorLocation (principalPath currentPath) loc)
+                ]
+              throwError PreflightFailure
+      insertNameEntry (NType name kind)
+      insertExportedName name
+      insertTypeConstructor name entry
+      forM_ cotypeDefinitionFields $ \CodataField{..} ->
+        insertCodataField
+          fieldName
+          CodataFieldEntry
+            { codataFieldEntryMetaData = loc
+            , codataFieldEntryName = fieldName
+            , codataFieldEntryCotypeName = name
+            , codataFieldEntryCotypeParams = cotypeDefinitionParameters
+            , codataFieldEntryScheme = fieldScheme
+            }
+      ctorEntry <- dataConstructorEntry loc (Set.fromList ["$Cotype_" <> name]) (cotypeConstructor name kind cotypeDefinitionParameters cotypeDefinitionFields)
+      let ctorName = dataConstructorEntryName ctorEntry
+      insertDataConstructor ctorName ctorEntry
+      insertNameEntry (NName ctorName (constructorScheme (dataConstructorEntryConstructor ctorEntry)))
+      return importSources
+     where
+      kind = foldKindOf KType cotypeDefinitionParameters
+      entry =
+        TypeConstructorEntry
+          { typeConstructorEntryMetadata = loc
+          , typeConstructorEntryName = name
+          , typeConstructorEntryKind = kind
+          , typeConstructorEntryDataConstructors = ["$Cotype_" <> name]
+          , typeConstructorEntryMembers = for cotypeDefinitionFields fieldName
+          }
+    DType loc name TypeDefinition{..} -> do
+      checkIfExistingKind loc name
+      -- Check for unbound type variables in constructors
+      -- Valid variables are those declared in the type definition parameters
+      -- OR those quantified in the scheme itself (for existential types)
+      let declaredParams = Set.fromList (parameterName <$> typeDefinitionParameters)
+      forM_ typeDefinitionConstructors $ \ctor -> do
+        let scheme_ = constructorScheme ctor
+        let schemeVars = Set.map parameterName (schemeTypeVariables scheme_)
+        let allowedVars = declaredParams <> schemeVars
+        let usedVars = collectTypeVarNames (schemeTypeBody scheme_)
+        let unboundVars = usedVars Set.\\ allowedVars
+        -- Machine is a special builtin with an intentional existential type variable
+        -- The 's' parameter is hidden (not a type parameter) but used in the constructor
+        let isExistentialBuiltin = name == "Machine"
+        unless (Set.null unboundVars || isExistentialBuiltin) $ do
+          forM_ (Set.toList unboundVars) $ \var -> do
+            lift $ lift $ do
+              currentPath <- gets compilerCurrentPath
+              tellErrors
+                [ UnboundTypeVariable
+                    var
+                    name
+                    (parameterName <$> typeDefinitionParameters)
+                    (ErrorLocation (principalPath currentPath) loc)
+                ]
+              throwError PreflightFailure
+      insertNameEntry (NType name kind)
+      insertExportedName name
+      insertTypeConstructor name entry
+      return importSources
+     where
+      kind = foldKindOf KType typeDefinitionParameters
+      entry =
+        TypeConstructorEntry
+          { typeConstructorEntryMetadata = loc
+          , typeConstructorEntryName = name
+          , typeConstructorEntryKind = kind
+          , typeConstructorEntryDataConstructors =
+              for typeDefinitionConstructors constructorName
+          , typeConstructorEntryMembers =
+              for typeDefinitionConstructors constructorName
+          }
+
+    -- Special case: Builtin$ is a compiler-internal module that should not be processed
+    -- It's used for bootstrapping and its definitions are handled separately
+    DImport _ (Path ["Builtin$"]) _ -> do
+      return importSources
+    DImport _ path imports -> do
+      Build{buildExportedNames = exportedNames} <- lift $ lift $ importedBuild path
+      foldM (checkAndImportType path exportedNames) importSources imports
+    DNamespaceImport _ _ ->
+      return importSources
+    _ ->
+      return importSources
  where
   checkAndImportType path exportedNames sources import' =
     case import' of
@@ -673,10 +787,11 @@ collectTypeConstructors importSources = \case
               _ -> do
                 build <- lift $ lift $ importedBuild path
                 found <- insertTypeName build loc name
-                unless found $ do
-                  lift $ lift $ do
-                    currentPath <- gets compilerCurrentPath
-                    tellErrors [MissingType name path (ErrorLocation (principalPath currentPath) loc)]
+                unless found $
+                  lift $
+                    lift $ do
+                      currentPath <- gets compilerCurrentPath
+                      tellErrors [MissingType name path (ErrorLocation (principalPath currentPath) loc)]
                 -- Track this import
                 return (Map.insert name path sources)
         | otherwise ->
@@ -782,12 +897,25 @@ collectDataConstructors =
                     lift $ lift $ insertNameC constructorName constructorScheme
      where
       ctorSet = Set.fromList (for typeDefinitionConstructors constructorName)
+    DCotype _ name CotypeDefinition{..} -> do
+      -- The user-visible members of a cotype are its fields. Export them here
+      -- (the export list has already been expanded by 'expandExports') so that
+      -- an importer's member list can select individual fields.
+      forM_ cotypeDefinitionFields $ \CodataField{..} ->
+        insertExportedMember name fieldName
 
     -- Special case: Builtin$ module handling (see collectTypeConstructors)
     DImport _ (Path ["Builtin$"]) _ -> do
       pure ()
     DImport loc path imports -> do
-      Build{buildExportedNames = importedExportedNames, buildExportedMembers = importedExportedMembers, buildTypeConstructors = importedTypeConstructors, buildDataConstructors = importedDataConstructors} <- lift $ lift $ importedBuild path
+      Build
+        { buildExportedNames = importedExportedNames
+        , buildExportedMembers = importedExportedMembers
+        , buildTypeConstructors = importedTypeConstructors
+        , buildDataConstructors = importedDataConstructors
+        , buildCodataFields = importedCodataFields
+        } <-
+        lift $ lift $ importedBuild path
       forM_ imports $
         \case
           TypeImport _ name ctors
@@ -795,32 +923,62 @@ collectDataConstructors =
                 case Environment.lookup name importedTypeConstructors of
                   Nothing ->
                     pure ()
-                  Just TypeConstructorEntry{..} -> do
-                    forM_ (requestedConstructors ctors typeConstructorEntryDataConstructors) $
-                      \ctor ->
-                        case Environment.lookup ctor importedDataConstructors of
-                          Nothing ->
+                  Just typeEntry@TypeConstructorEntry{..}
+                    | isCotype typeEntry -> do
+                        -- A cotype is imported unconditionally together with its
+                        -- hidden single constructor (an implementation detail that
+                        -- lowering and codegen require), plus the exported fields
+                        -- selected by the member list.
+                        forM_ typeConstructorEntryDataConstructors $ \ctor ->
+                          case Environment.lookup ctor importedDataConstructors of
+                            Nothing ->
+                              lift $ lift $ do
+                                currentPath <- gets compilerCurrentPath
+                                tellErrors [NoDataConstructorForType ctor name path (ErrorLocation (principalPath currentPath) loc)]
+                            Just ctorEntry@DataConstructorEntry{dataConstructorEntryMetaData, dataConstructorEntryConstructor = DataConstructor{..}} -> do
+                              Build{buildDataConstructors = currentDataConstructors} <- get
+                              unless (Environment.contains ctor currentDataConstructors) $ do
+                                insertDataConstructor ctor ctorEntry
+                                lift $ lift $ insertNewName constructorName dataConstructorEntryMetaData constructorScheme
+                        forM_ (requestedConstructors ctors typeConstructorEntryMembers) $ \field ->
+                          forM_ (Environment.lookup field importedCodataFields) $ \fieldEntry ->
+                            when (field `Set.member` importedExportedMembers) $ do
+                              Build{buildCodataFields = currentFields} <- get
+                              unless (Environment.contains field currentFields) $
+                                insertCodataField field fieldEntry
+                        -- Explicitly requesting a field the exporting module does
+                        -- not export is an error; a wildcard import silently takes
+                        -- whatever is exported.
+                        forM_ (unexportedConstructors ctors typeConstructorEntryMembers importedExportedMembers) $ \field ->
+                          lift $ lift $ do
+                            currentPath <- gets compilerCurrentPath
+                            tellErrors [ImportNotInModule field path (ErrorLocation (principalPath currentPath) loc)]
+                    | otherwise -> do
+                        forM_ (requestedConstructors ctors typeConstructorEntryDataConstructors) $
+                          \ctor ->
+                            case Environment.lookup ctor importedDataConstructors of
+                              Nothing ->
+                                lift $ lift $ do
+                                  currentPath <- gets compilerCurrentPath
+                                  tellErrors [NoDataConstructorForType ctor name path (ErrorLocation (principalPath currentPath) loc)]
+                              Just entry@DataConstructorEntry{dataConstructorEntryMetaData, dataConstructorEntryConstructor = DataConstructor{..}} ->
+                                -- Only constructors the exporting module exports are
+                                -- brought into scope.
+                                when (ctor `Set.member` importedExportedMembers) $ do
+                                  -- Check if already inserted (happens with duplicate imports from same module)
+                                  Build{buildDataConstructors = currentDataConstructors} <- get
+                                  let alreadyExists = Environment.contains ctor currentDataConstructors
+                                  unless alreadyExists $ do
+                                    insertDataConstructor ctor entry
+                                    lift $ lift $ insertNewName constructorName dataConstructorEntryMetaData constructorScheme
+                        -- Explicitly requesting a constructor the exporting module does
+                        -- not export is an error; a wildcard import silently takes
+                        -- whatever is exported.
+                        forM_ (unexportedConstructors ctors typeConstructorEntryDataConstructors importedExportedMembers) $
+                          \ctor ->
                             lift $ lift $ do
                               currentPath <- gets compilerCurrentPath
-                              tellErrors [NoDataConstructorForType ctor name path (ErrorLocation (principalPath currentPath) loc)]
-                          Just entry@DataConstructorEntry{dataConstructorEntryMetaData, dataConstructorEntryConstructor = DataConstructor{..}} ->
-                            -- Only constructors the exporting module exports are
-                            -- brought into scope.
-                            when (ctor `Set.member` importedExportedMembers) $ do
-                              -- Check if already inserted (happens with duplicate imports from same module)
-                              Build{buildDataConstructors = currentDataConstructors} <- get
-                              let alreadyExists = Environment.contains ctor currentDataConstructors
-                              unless alreadyExists $ do
-                                insertDataConstructor ctor entry
-                                lift $ lift $ insertNewName constructorName dataConstructorEntryMetaData constructorScheme
-                    -- Explicitly requesting a constructor the exporting module does
-                    -- not export is an error; a wildcard import silently takes
-                    -- whatever is exported.
-                    forM_ (unexportedConstructors ctors typeConstructorEntryDataConstructors importedExportedMembers) $
-                      \ctor ->
-                        lift $ lift $ do
-                          currentPath <- gets compilerCurrentPath
-                          tellErrors [ImportNotInModule ctor path (ErrorLocation (principalPath currentPath) loc)]
+                              tellErrors [ImportNotInModule ctor path (ErrorLocation (principalPath currentPath) loc)]
             | otherwise -> do
                 lift $ lift $ do
                   currentPath <- gets compilerCurrentPath
@@ -847,6 +1005,31 @@ dataConstructorEntry loc constructorSet DataConstructor{..} = do
             }
       , dataConstructorEntryConstructorSet = constructorSet
       }
+
+{- | The hidden single constructor of a cotype.
+
+A cotype @C<a, …>@ desugars to a single data constructor @$Cotype_C@ whose one
+field is a record of thunks, one for each codata field @F@ (munged to @$_F@ and
+wrapped in a @() ->@ delay):
+
+> $Cotype_C : forall a …. { $_F : () -> φ, … } -> C<a, …>
+-}
+cotypeConstructor :: Name -> Kind -> [Parameter Kind] -> [CodataField Parameter Kind (Type Parameter Kind)] -> DataConstructor Parameter Kind (Type Parameter Kind)
+cotypeConstructor name kind params fields =
+  DataConstructor
+    { constructorName = "$Cotype_" <> name
+    , constructorArity = 1
+    , constructorScheme = Forall (Set.fromList params) mempty (payloadType ~> cotypeType)
+    }
+ where
+  cotypeType = case params of
+    [] -> TConstructor kind name
+    p : ps -> applyTypeArgs KType (TConstructor kind name) (TVariable <$> (p :| ps))
+  payloadType = TRecord (TRow (foldr (\(n, t) acc -> RExtend n t acc) RNil thunkedFieldTypes))
+  thunkedFieldTypes =
+    [ ("$_" <> fieldName, TIntrinsic IUnit ~> schemeTypeBody fieldScheme)
+    | CodataField{..} <- fields
+    ]
 
 collectTraits :: (Monad m) => Definition a Kind t -> ReaderT (ExportList a) (StateT (Build a) (CompilerT a m)) ()
 collectTraits =
@@ -989,7 +1172,7 @@ collectTraitsInterface =
           -- trait is not exported by @Trait()@.
           insertExportedMember name traitDefinitionInterfaceEntryName
     -- Special case: Builtin$ module handling (see collectTypeConstructors)
-    DImport _ (Path ["Builtin$"]) _ -> do
+    DImport _ (Path ["Builtin$"]) _ ->
       pure ()
     DImport loc path imports -> do
       Build{..} <- lift $ lift $ importedBuild path

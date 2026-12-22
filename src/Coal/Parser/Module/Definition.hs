@@ -38,6 +38,7 @@ parseDefinition =
     <|> parseLetDefinition name
     <|> try parseTypeAlias
     <|> parseTypeDefinition
+    <|> parseCotypeDefinition
     <|> parseTraitDefinition
     <|> parseTraitInstance
     <|> parseTopLevelFold
@@ -164,6 +165,36 @@ parseConstructor tn qs = do
           ()
           (TConstructor () tn)
           (TVariable <$> (a :| as))
+
+parseCotypeDefinition :: Parser (Definition Metadata () ())
+parseCotypeDefinition = do
+  start <- getSourcePos
+  lexeme_ "cotype"
+  n <- constructor
+  ps <- option [] parseParameterList
+  end <- getSourcePos
+  symbol_ "="
+  fields <- braces (parseCodataField ps `sepBy1` symbol_ ",")
+  pure
+    ( DCotype
+        (Metadata start end)
+        n
+        CotypeDefinition
+          { cotypeDefinitionParameters = ps
+          , cotypeDefinitionFields = fields
+          }
+    )
+
+parseCodataField :: [Parameter ()] -> Parser (CodataField Parameter () (Type Parameter ()))
+parseCodataField qs = do
+  n <- constructor
+  symbol_ ":"
+  t <- parseType
+  pure $
+    CodataField
+      { fieldName = n
+      , fieldScheme = Forall (Set.fromList qs) mempty t
+      }
 
 parseImportAtom :: Parser (Import Metadata)
 parseImportAtom =

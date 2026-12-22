@@ -15,6 +15,7 @@ module Coal.TypeSystem.Kind.Constraint.Generation (
 import Coal.Common.Environment (Environment (..))
 import qualified Coal.Common.Environment as Environment
 import Coal.Common.Label (Label (..))
+import Coal.Language.Codata.Field (CodataField (..))
 import Coal.Language.Data.Constructor (DataConstructor (..))
 import Coal.Language.Definition
 import Coal.Language.Expression (Clause (..), CompiledClause (..), DoStatement (..), Expression (..))
@@ -112,6 +113,12 @@ instance EmitKinds (DataConstructor Parameter Kind (Type Parameter Kind)) where
       DataConstructor{..} ->
         emitKindConstraints constructorScheme
 
+instance EmitKinds (CodataField Parameter Kind (Type Parameter Kind)) where
+  emitKindConstraints =
+    \case
+      CodataField{..} ->
+        emitKindConstraints fieldScheme
+
 instance EmitKinds (Type Parameter Kind) where
   emitKindConstraints =
     \case
@@ -202,6 +209,8 @@ instance EmitKinds (Definition a Kind ()) where
     \case
       DType _ _ def ->
         emitKindConstraints def
+      DCotype _ _ def ->
+        emitKindConstraints def
       DTypeAlias _ _ def ->
         emitKindConstraints def
       DFunction _ _ def ->
@@ -256,6 +265,8 @@ instance EmitKinds (Expression a Kind ()) where
       ERecord _ () d e ->
         emitKindConstraints d
           <>^ emitKindConstraints e
+      ECodata _ () d ->
+        emitKindConstraints d
       ERecordUpdate _ () e d ->
         emitKindConstraints e
           <>^ emitKindConstraints d
@@ -361,6 +372,13 @@ instance EmitKinds (TypeDefinition a Kind t) where
       TypeDefinition{..} ->
         emitKindConstraints typeDefinitionParameters
           <>^ emitKindConstraints typeDefinitionConstructors
+
+instance EmitKinds (CotypeDefinition a Kind t) where
+  emitKindConstraints =
+    \case
+      CotypeDefinition{..} ->
+        emitKindConstraints cotypeDefinitionParameters
+          <>^ emitKindConstraints cotypeDefinitionFields
 
 instance EmitKinds (FunctionDefinition a Kind ()) where
   emitKindConstraints =

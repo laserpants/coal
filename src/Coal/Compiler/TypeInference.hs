@@ -109,12 +109,13 @@ generateKindConstraints modul@Module{moduleDefinitions} = do
   -- constraint is then reported against the definition that produced it, which
   -- the kind-indexed type AST itself cannot supply. The constraints are still
   -- solved together, in the order they are emitted here.
-  forM_ moduleDefinitions $ \def -> do
-    (_, result) <- runKindConstraintsGen genEnv (emitKindConstraints def)
-    let (errors, constraints) = partitionEithers result
-        loc = definitionMetadata def
-    insertKindConstraintsC (fmap (const loc) <$> constraints)
-    compilerReportKindConstraintsGenErrorsC (KindConstraintError loc <$> errors)
+  forM_ moduleDefinitions $
+    \def -> do
+      (_, result) <- runKindConstraintsGen genEnv (emitKindConstraints def)
+      let (errors, constraints) = partitionEithers result
+          loc = definitionMetadata def
+      insertKindConstraintsC (fmap (const loc) <$> constraints)
+      compilerReportKindConstraintsGenErrorsC (KindConstraintError loc <$> errors)
 
 {- | The source location of a definition.
 
@@ -125,6 +126,8 @@ definitionMetadata :: Definition a k () -> a
 definitionMetadata =
   \case
     DType a _ _ ->
+      a
+    DCotype a _ _ ->
       a
     DTypeAlias a _ _ ->
       a
@@ -418,6 +421,17 @@ generateExpressionConstraints expr = do
   setTypeAnnotationParamsC params
   return (assumptions, constraints)
 
+codataFieldEntryToPair ::
+  CodataFieldEntry a ->
+  (Type Parameter Kind, CodataField Parameter Kind (Type Parameter Kind))
+codataFieldEntryToPair CodataFieldEntry{..} =
+  (cotypeType, CodataField codataFieldEntryName codataFieldEntryScheme)
+ where
+  cotypeType = case codataFieldEntryCotypeParams of
+    [] -> TConstructor cotypeKind codataFieldEntryCotypeName
+    p : ps -> applyTypeArgs KType (TConstructor cotypeKind codataFieldEntryCotypeName) (TVariable <$> (p :| ps))
+  cotypeKind = foldKindOf KType codataFieldEntryCotypeParams
+
 runConstraintsGen :: (Monad m) => ConstraintsGenStack a TypeIndex Kind IndexedType r -> CompilerT a m (r, Dictionary (a, TypeIndex Kind), [ConstraintsGenOutput a TypeIndex Kind IndexedType])
 runConstraintsGen stack = do
   CompilerState{compilerSupply} <- get
@@ -431,6 +445,8 @@ runConstraintsGen stack = do
               , constraintsGenContextTypeConstructors =
                   Environment.mapEnvironment typeConstructorEntryKind buildTypeConstructors
                     <> Environment.mapEnvironment (kindOf . aliasEntryType) buildAliases
+              , constraintsGenContextCodataFields =
+                  Environment.mapEnvironment codataFieldEntryToPair buildCodataFields
               }
           )
           stack
