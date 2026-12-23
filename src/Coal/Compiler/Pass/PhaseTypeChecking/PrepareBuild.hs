@@ -45,8 +45,6 @@ module Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild (
   prepareBuild,
 ) where
 
-import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Builtins
-import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad
 import Coal.Common.Environment (Environment (..))
 import qualified Coal.Common.Environment as Environment
 import Coal.Common.FreeVars (freeIn, notConstructor)
@@ -56,17 +54,18 @@ import qualified Coal.Compiler.Build as Build
 import Coal.Compiler.Build.NameEntry
 import Coal.Compiler.Builtin.Instances (builtinInstances)
 import Coal.Compiler.Builtin.Modules (builtinModulesPaths)
-import Coal.Compiler.Builtin.Names (builtinNames)
 import Coal.Compiler.Config (CompilerConfig (..))
 import Coal.Compiler.Error
 import Coal.Compiler.Journal (listenErrors, tellErrors)
 import Coal.Compiler.Metadata (Metadata (..))
 import Coal.Compiler.Pass (Pass (..))
+import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Builtins
+import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad
 import Coal.Compiler.Pass.PhaseTypeChecking.TypeVariables (collectTypeConstructorNames, collectTypeVarNames)
 import Coal.Compiler.Stack
 import Coal.Compiler.State
 import Coal.Language
-import Coal.Language.Module.Export (Export (..), includesMember, includesName)
+import Coal.Language.Module.Export (Export (..))
 import Coal.Language.Module.Import (Import (..))
 import Coal.Language.Module.Path (Path (..), principalPath)
 import Coal.TypeSystem.Kind.Error (KindError (..))
@@ -93,78 +92,16 @@ import Data.Tuple.Extra (uncurry3)
 import Extras (Name, foldM, for, forM, forM_, second, traverse_, (<.>))
 import Extras.Control.Monad (concatForM)
 
---passPrepareBuild :: (MonadIO m) => Pass Metadata m (Module Metadata Kind ()) (Module Metadata Kind ())
---passPrepareBuild = Pass{runPass = passImpl}
---
---passImpl :: (MonadIO m) => Module Metadata Kind () -> CompilerT Metadata m (Module Metadata Kind ())
---passImpl m = do
---  (_, errors) <- listenErrors (prepareBuild m)
---  unless (null errors) (throwError PreflightFailure)
---  return m
---
---insertNameEntry :: (Monad m) => NameEntry -> ReaderT (ExportList a) (StateT (Build a) m) ()
---insertNameEntry entry = modify (Build.insertBuildNameEntry entry)
---
---insertDataConstructor :: (Monad m) => Name -> DataConstructorEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
---insertDataConstructor name entry = modify (Build.insertBuildDataConstructor name entry)
---
---insertTypeConstructor :: (Monad m) => Name -> TypeConstructorEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
---insertTypeConstructor name entry = modify (Build.insertBuildTypeConstructor name entry)
---
---insertCodataField :: (Monad m) => Name -> CodataFieldEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
---insertCodataField name entry = modify (Build.insertBuildCodataField name entry)
---
---insertFold :: (Monad m) => Name -> ReaderT (ExportList a) (StateT (Build a) m) ()
---insertFold name = modify (Build.insertBuildFold name)
---
---insertTrait :: (Monad m) => Name -> TraitEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
---insertTrait name entry = modify (Build.insertBuildTrait name entry)
---
---insertInstance :: (Monad m) => Name -> IndexedType -> InstanceEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
---insertInstance name t entry = modify (Build.insertBuildInstance name t entry)
---
---insertExportedName :: (Monad m) => Name -> ReaderT (ExportList a) (StateT (Build a) m) ()
---insertExportedName name
---  | name `elem` builtinNames =
---      pure ()
---  | otherwise = do
---      exportList <- ask
---      case exportList of
---        ExportAll ->
---          insertName
---        Exports exports
---          | exports `includesName` name ->
---              insertName
---        _ ->
---          pure ()
--- where
---  insertName = modify (Build.insertBuildExportedName name)
---
---{- | Record @member@ — a data constructor or trait interface member of @owner@ —
---as exported when the export list selects it.
---
---Members are matched against their owning type rather than by name alone, so a
---member that shares its name with the type is still only exported when it is
---actually listed.  See 'exportsMember'.
----}
---insertExportedMember :: (Monad m) => Name -> Name -> ReaderT (ExportList a) (StateT (Build a) m) ()
---insertExportedMember owner member
---  | member `elem` builtinNames =
---      pure ()
---  | otherwise = do
---      exportList <- ask
---      case exportList of
---        ExportAll ->
---          insertName
---        Exports exports
---          | includesMember exports owner member ->
---              insertName
---        _ ->
---          pure ()
--- where
---  insertName = modify (Build.insertBuildExportedMember member)
+passPrepareBuild :: (MonadIO m) => Pass Metadata m (Module Metadata Kind ()) (Module Metadata Kind ())
+passPrepareBuild = Pass{runPass = passImpl}
 
-prepareBuild :: (Monad m, Monoid a, Data a) => Module a Kind () -> PrepareM a m ()
+passImpl :: (MonadIO m) => Module Metadata Kind () -> CompilerT Metadata m (Module Metadata Kind ())
+passImpl m = do
+  (_, errors) <- listenErrors (prepareBuild m)
+  unless (null errors) (throwError PreflightFailure)
+  return m
+
+prepareBuild :: (Monad m, Monoid a, Data a) => Module a Kind () -> CompilerT a m ()
 prepareBuild Module{..} =
   updateCurrentBuildC $
     \build ->
@@ -174,9 +111,9 @@ prepareBuild Module{..} =
           { buildPath = modulePath
           }
 
-prepareDefinitions :: (Monad m, Monoid a, Data a) => [Definition a Kind ()] -> ReaderT (ExportList a) (StateT (Build a) (CompilerT a m)) ()
+prepareDefinitions :: (Monad m, Monoid a, Data a) => [Definition a Kind ()] -> PrepareM a m ()
 prepareDefinitions defs = do
-  -- Step 0:
+  -- Step 0: Builtin type and data constructors (List, Zero, Succ)
   insertBuiltins
 
   -- Step 1: Collect type constructors
