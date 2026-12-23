@@ -54,17 +54,16 @@ import qualified Coal.Compiler.Build as Build
 import Coal.Compiler.Build.NameEntry
 import Coal.Compiler.Builtin.Instances (builtinInstances)
 import Coal.Compiler.Builtin.Modules (builtinModulesPaths)
-import Coal.Compiler.Config (CompilerConfig (..))
 import Coal.Compiler.Error
 import Coal.Compiler.Journal (listenErrors, tellErrors)
 import Coal.Compiler.Metadata (Metadata (..))
 import Coal.Compiler.Pass (Pass (..))
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Builtins (insertBuiltins)
+import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Imports
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Placeholders
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Traits
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Types
-import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Imports
 import Coal.Compiler.Stack
 import Coal.Compiler.State
 import Coal.Language
@@ -83,7 +82,6 @@ import Control.Monad.Trans (lift)
 import Control.Monad.Writer (Writer, execWriter, tell)
 import Data.Data (Data)
 import Data.Generics.Uniplate.Data (transformM)
-import Data.List (intersect)
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Map.Strict as Map
 import Data.Set (Set, (\\))

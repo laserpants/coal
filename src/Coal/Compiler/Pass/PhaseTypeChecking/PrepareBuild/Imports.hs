@@ -25,39 +25,23 @@ import Coal.Compiler.Config (CompilerConfig (..), configPackageNamespaces)
 import Coal.Compiler.Error
 import Coal.Compiler.Journal (tellErrors)
 import Coal.Compiler.KindEnvironment (importedBuild)
-import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad (
-  PrepareM,
-  insertDataConstructor,
-  insertExportedMember,
-  insertExportedName,
-  insertNameEntry,
- )
+import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad (PrepareM, insertDataConstructor)
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Traits (traitInstances, typeInstances)
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Types
-import Coal.Compiler.Stack
+import Coal.Compiler.Stack (CompilerT, insertNameC)
 import Coal.Compiler.State
 import Coal.Language
-import Coal.Language.Definition (Definition (..))
-import Coal.Language.Module (ExportList (..))
-import Coal.Language.Module.Export (Export (..), includesMember, includesName)
 import Coal.Language.Module.Import (Import (..))
 import Coal.Language.Module.Path (Path (..), principalPath)
-import Coal.Language.Type.Scheme (IndexedScheme, schemeTraits)
-import Coal.TypeSystem.Parameterized (Parameterized (instantiateTypeIndexes), ToIndexed (toIndexed))
-import Coal.TypeSystem.Substitution (normalizeScheme)
-import Control.Monad (foldM_, unless, when)
+import Control.Monad (unless)
 import Control.Monad.Except (MonadError (throwError))
-import Control.Monad.IO.Class (MonadIO)
-import Control.Monad.Reader (ReaderT, ask)
-import Control.Monad.State (StateT, get, gets, modify)
+import Control.Monad.State (gets, modify)
 import Control.Monad.Trans (lift)
-import Data.Data (Data)
 import Data.List (intersect)
-import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Set (Set)
 import qualified Data.Set as Set
-import Extras (Name, foldM, for, forM, forM_, second, traverse_, (<.>))
+import Extras (Name, forM_, (<.>))
 import Extras.Control.Monad (concatForM)
 
 {- | Resolve the short (pre-prefix) module name for an installed package.
@@ -259,8 +243,7 @@ qualifiedImports Build{..} =
         } <-
         lift $ lift $ importedBuild path
       shortPathMaybe <- resolveShortModuleName path
-      let fullPathName = principalPath path
-          fullEntry name = qualified name path
+      let fullEntry name = qualified name path
       n1 <- concatForM (Set.toList (exportedNames <> exportedMembers)) $ \name -> do
         let shortEntries =
               case shortPathMaybe of
