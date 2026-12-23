@@ -31,7 +31,7 @@ import qualified Coal.Common.Environment as Environment
 import Coal.Common.Supply (supplied)
 import Coal.Compiler.Build (Build (..), emptyBuild, insertHash, setBuildConfigHash)
 import qualified Coal.Compiler.Build as Build
-import Coal.Compiler.Build.NameEntry
+import Coal.Compiler.Build.NameEntry (AliasEntry (..), NameEntry (NTypeAlias))
 import Coal.Compiler.Builtin.Definitions (builtinFunctions)
 import Coal.Compiler.Builtin.Functions (machineType)
 import Coal.Compiler.Builtin.Names (builtinNames)
