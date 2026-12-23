@@ -3,7 +3,10 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE RecordWildCards #-}
 
-module Coal.Compiler.KindEnvironment (moduleKindEnvironment) where
+module Coal.Compiler.KindEnvironment (
+  moduleKindEnvironment,
+  importedBuild,
+) where
 
 import Coal.Common.Environment (Environment (..))
 import qualified Coal.Common.Environment as Environment
