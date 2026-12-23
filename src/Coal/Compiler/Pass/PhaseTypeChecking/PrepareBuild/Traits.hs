@@ -29,12 +29,14 @@ import Coal.Compiler.Error
 import Coal.Compiler.Journal (tellErrors)
 import Coal.Compiler.KindEnvironment (importedBuild)
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad
-import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Types
+import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Types (
+  instantiateScheme,
+ )
 import Coal.Compiler.Pass.PhaseTypeChecking.TypeVariables (collectTypeConstructorNames)
-import Coal.Compiler.Stack
-import Coal.Compiler.State
+import Coal.Compiler.Stack (insertNameC)
+import Coal.Compiler.State (CompilerState (compilerCurrentPath))
 import Coal.Language
-import Coal.Language.Module.Import
+import Coal.Language.Module.Import (Import (TypeImport))
 import Coal.Language.Module.Path (Path (..), principalPath)
 import Coal.TypeSystem.Substitution (normalizeScheme)
 import Control.Monad (unless)

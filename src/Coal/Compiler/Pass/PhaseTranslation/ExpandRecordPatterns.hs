@@ -136,18 +136,18 @@ desugar t0 e0 rest (name, dict, p1) expr = do
           :| []
       )
 
-  processField ((fieldName, pat), prefix) (currentVar, currentRow, currentExpr) = do
+  processField ((fieldName_, pat), prefix) (currentVar, currentRow, currentExpr) = do
     let fieldType = typeOf pat
-        fieldLabel = Label fieldType (prefix <> ".field." <> fieldName)
+        fieldLabel = Label fieldType (prefix <> ".field." <> fieldName_)
         tailLabel = Label (TRecord (TRow currentRow)) (prefix <> ".tail")
-        extendedRowType = TRow (RExtend fieldName fieldType currentRow)
+        extendedRowType = TRow (RExtend fieldName_ fieldType currentRow)
 
         makeClause p body = EClause mempty p (CPlain mempty [] body :| [])
 
         fieldFocus =
           EFocus
             mempty
-            fieldName
+            fieldName_
             fieldLabel
             tailLabel
             (EVariable mempty (Label extendedRowType prefix))
@@ -188,4 +188,4 @@ desugar t0 e0 rest (name, dict, p1) expr = do
                     :| []
                 )
 
-    return (prefix, RExtend fieldName fieldType currentRow, fieldFocus wrappedExpr)
+    return (prefix, RExtend fieldName_ fieldType currentRow, fieldFocus wrappedExpr)

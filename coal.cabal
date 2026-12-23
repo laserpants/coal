@@ -135,10 +135,12 @@ library
       Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Builtins
       Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Imports
       Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Instances
+      Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Members
       Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad
       Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Placeholders
       Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Traits
       Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Types
+      Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Utils
       Coal.Compiler.Pass.PhaseTypeChecking.ReportTypeErrors
       Coal.Compiler.Pass.PhaseTypeChecking.TypeInference
       Coal.Compiler.Pass.PhaseTypeChecking.TypeVariables

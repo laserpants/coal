@@ -11,12 +11,13 @@ module Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Instances (
 
 import Coal.Common.Environment (Environment (..))
 import qualified Coal.Common.Environment as Environment
-import Coal.Compiler.Build (Build (..), emptyBuild)
+import Coal.Compiler.Build (Build (..))
 import Coal.Compiler.Build.NameEntry
 import Coal.Compiler.Error
 import Coal.Compiler.Journal (tellErrors)
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Types (instantiateScheme)
+import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Utils (importedBuild)
 import Coal.Compiler.Stack (CompilerT, insertNameC)
 import Coal.Compiler.State
 import Coal.Language
@@ -148,15 +149,3 @@ collectInstances =
 
 instantiateType :: (Monad m) => Type Parameter Kind -> ReaderT (ExportList a) (StateT (Build a) (CompilerT a m)) IndexedType
 instantiateType t = lift $ lift $ runReaderT (toIndexed t) mempty
-
--- TODO: DRY
-importedBuild :: (Monad m) => Path -> CompilerT a m (Build a)
-importedBuild path = do
-  env <- gets compilerModules
-  case Environment.lookup (principalPath path) env of
-    Nothing ->
-      -- Module not found - this should have been caught earlier during dependency resolution
-      -- Return empty build to allow compilation to continue and collect all errors
-      return emptyBuild
-    Just build ->
-      return build
