@@ -48,7 +48,7 @@ import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad (
   insertTypeConstructor,
  )
 import Coal.Compiler.Pass.PhaseTypeChecking.TypeVariables (collectTypeVarNames)
-import Coal.Compiler.State
+import Coal.Compiler.State (CompilerState (compilerCurrentPath))
 import Coal.Language
 import Coal.Language.Module.Export (Export (..))
 import Coal.Language.Module.Import (Import (..))
