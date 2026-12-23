@@ -32,16 +32,12 @@ module Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Types (
   isCotype,
 ) where
 
-import Coal.Common.Environment (Environment (..))
 import qualified Coal.Common.Environment as Environment
 import Coal.Compiler.Build (Build (..))
-import qualified Coal.Compiler.Build as Build
 import Coal.Compiler.Build.NameEntry
-import Coal.Compiler.Builtin.Names (builtinNames)
 import Coal.Compiler.Error
 import Coal.Compiler.Journal (tellErrors)
 import Coal.Compiler.KindEnvironment (importedBuild)
-import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Builtins (insertBuiltins)
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad (
   PrepareM,
   insertCodataField,
@@ -51,41 +47,26 @@ import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad (
   insertTrait,
   insertTypeConstructor,
  )
-import Coal.Compiler.Pass.PhaseTypeChecking.TypeVariables (collectTypeConstructorNames, collectTypeVarNames)
-import Coal.Compiler.Stack
+import Coal.Compiler.Pass.PhaseTypeChecking.TypeVariables (collectTypeVarNames)
 import Coal.Compiler.State
 import Coal.Language
-import Coal.Language.Codata.Field (CodataField (..))
-import Coal.Language.Definition (CotypeDefinition (..), Definition (..), TypeDefinition (..))
-import Coal.Language.Module (ExportList (..))
-import Coal.Language.Module.Export (Export (..), includesMember, includesName)
+import Coal.Language.Module.Export (Export (..))
 import Coal.Language.Module.Import (Import (..))
 import Coal.Language.Module.Path (Path (..), principalPath)
-import Coal.TypeSystem.Kind.Error (KindError (..))
 import Coal.TypeSystem.Parameterized (Parameterized (instantiateTypeIndexes), ToIndexed (toIndexed))
-import Coal.TypeSystem.Substitution (apply, normalizeScheme)
-import qualified Coal.TypeSystem.Substitution as Substitution
-import Control.Monad (foldM_, unless, when)
+import Coal.TypeSystem.Substitution (normalizeScheme)
+import Control.Monad (unless)
 import Control.Monad.Except (MonadError (throwError))
-import Control.Monad.IO.Class (MonadIO)
-import Control.Monad.Reader (ReaderT, ask, local, runReaderT)
-import Control.Monad.State (StateT, get, gets, modify)
+import Control.Monad.Reader (ask, runReaderT)
+import Control.Monad.State (get, gets)
 import Control.Monad.Trans (lift)
-import Data.Data (Data)
-import Data.List (intersect)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
-import Data.Set (Set, (\\))
+import Data.Set (Set)
 import qualified Data.Set as Set
 import Data.Text (isPrefixOf)
-import Data.Tuple.Extra (uncurry3)
-import Extras (Name, foldM, for, forM, forM_, second, traverse_, (<.>))
-import Extras.Control.Monad (concatForM)
-
--- | Step 0: Insert built-in type and data constructors (List, Zero, Succ).
-insertBuiltinsStep :: (Monad m, Monoid a) => PrepareM a m ()
-insertBuiltinsStep = insertBuiltins
+import Extras (Name, foldM, for, forM, forM_)
 
 {- | Step 1: Collect type constructors.
 
