@@ -59,24 +59,24 @@ import Coal.Compiler.Error
 import Coal.Compiler.Journal (listenErrors, tellErrors)
 import Coal.Compiler.Metadata (Metadata (..))
 import Coal.Compiler.Pass (Pass (..))
-import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Builtins
+import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Builtins ( insertBuiltins )
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad
+import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Placeholders
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Types
-import Coal.Compiler.Pass.PhaseTypeChecking.TypeVariables (collectTypeConstructorNames, collectTypeVarNames)
+import Coal.Compiler.Pass.PhaseTypeChecking.TypeVariables (collectTypeConstructorNames)
 import Coal.Compiler.Stack
 import Coal.Compiler.State
 import Coal.Language
-import Coal.Language.Module.Export (Export (..))
 import Coal.Language.Module.Import (Import (..))
 import Coal.Language.Module.Path (Path (..), principalPath)
 import Coal.TypeSystem.Kind.Error (KindError (..))
-import Coal.TypeSystem.Parameterized (Parameterized (instantiateTypeIndexes), ToIndexed (toIndexed))
+import Coal.TypeSystem.Parameterized (ToIndexed (toIndexed))
 import Coal.TypeSystem.Substitution (apply, normalizeScheme)
 import qualified Coal.TypeSystem.Substitution as Substitution
 import Control.Monad (foldM_, unless, when)
 import Control.Monad.Except (MonadError (throwError))
 import Control.Monad.IO.Class (MonadIO)
-import Control.Monad.Reader (ReaderT, ask, local, runReaderT)
+import Control.Monad.Reader (ReaderT, local, runReaderT)
 import Control.Monad.State (StateT, execStateT, get, gets, modify)
 import Control.Monad.Trans (lift)
 import Control.Monad.Writer (Writer, execWriter, tell)
@@ -84,13 +84,12 @@ import Data.Data (Data)
 import Data.Generics.Uniplate.Data (transformM)
 import Data.List (intersect)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Set (Set, (\\))
 import qualified Data.Set as Set
 import Data.Text (isPrefixOf)
 import Data.Tuple.Extra (uncurry3)
-import Extras (Name, foldM, for, forM, forM_, second, traverse_, (<.>))
+import Extras (Name, for, forM_, second, traverse_, (<.>))
 import Extras.Control.Monad (concatForM)
 
 passPrepareBuild :: (MonadIO m) => Pass Metadata m (Module Metadata Kind ()) (Module Metadata Kind ())
@@ -852,21 +851,6 @@ collectInstances =
                       pure ()
                     _ ->
                       pure ()
-    _ ->
-      pure ()
-
-collectPlaceholders :: (Monad m) => Definition a Kind () -> ReaderT (ExportList a) (StateT (Build a) (CompilerT a m)) ()
-collectPlaceholders =
-  \case
-    DFunction _ name _ -> do
-      insertNameEntry (NPlaceholder name)
-      insertExportedName name
-    DLet _ name _ -> do
-      insertNameEntry (NPlaceholder name)
-      insertExportedName name
-    DFold _ name _ -> do
-      insertNameEntry (NPlaceholder name)
-      insertExportedName name
     _ ->
       pure ()
 
