@@ -41,9 +41,26 @@ import Coal.Compiler.Journal (tellErrors)
 import Coal.Compiler.Metadata (Metadata (..))
 import Coal.Compiler.Pass (Pass (..))
 import Coal.Compiler.Pass.PhaseTypeChecking.TypeVariables (collectTypeVarNames)
-import Coal.Compiler.Stack (CompilerFailureMode (..), CompilerT, clearAssumptionsC, clearNameStoreC, insertBuildC, insertNameC, setCurrentModuleC, updateCurrentBuildPureC)
+import Coal.Compiler.Stack (
+  CompilerFailureMode (..),
+  CompilerT,
+  clearAssumptionsC,
+  clearNameStoreC,
+  insertBuildC,
+  insertNameC,
+  setCurrentModuleC,
+  updateCurrentBuildPureC,
+ )
 import Coal.Compiler.State
-import Coal.Language (Kind (..), Parameter (..), Type (..), TypeIndex (..), constructors, forall2, (~>))
+import Coal.Language (
+  Kind (..),
+  Parameter (..),
+  Type (..),
+  TypeIndex (..),
+  constructors,
+  forall2,
+  (~>),
+ )
 import Coal.Language.Definition (AliasDefinition (..), Definition (..))
 import Coal.Language.Module (ExportList (..), Module (..))
 import Coal.Language.Module.Export (includesName)
