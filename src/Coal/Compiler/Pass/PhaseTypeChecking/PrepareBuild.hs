@@ -59,11 +59,11 @@ import Coal.Compiler.Error
 import Coal.Compiler.Journal (listenErrors, tellErrors)
 import Coal.Compiler.Metadata (Metadata (..))
 import Coal.Compiler.Pass (Pass (..))
-import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Builtins ( insertBuiltins )
+import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Builtins (insertBuiltins)
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Placeholders
+import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Traits
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Types
-import Coal.Compiler.Pass.PhaseTypeChecking.TypeVariables (collectTypeConstructorNames)
 import Coal.Compiler.Stack
 import Coal.Compiler.State
 import Coal.Language
@@ -89,7 +89,7 @@ import Data.Set (Set, (\\))
 import qualified Data.Set as Set
 import Data.Text (isPrefixOf)
 import Data.Tuple.Extra (uncurry3)
-import Extras (Name, for, forM_, second, traverse_, (<.>))
+import Extras (Name, for, forM_, traverse_, (<.>))
 import Extras.Control.Monad (concatForM)
 
 passPrepareBuild :: (MonadIO m) => Pass Metadata m (Module Metadata Kind ()) (Module Metadata Kind ())
@@ -550,188 +550,6 @@ collectDataConstructors =
                               currentPath <- gets compilerCurrentPath
                               tellErrors [ImportNotInModule ctor path (ErrorLocation (principalPath currentPath) loc)]
             | otherwise -> do
-                lift $ lift $ do
-                  currentPath <- gets compilerCurrentPath
-                  tellErrors [ImportNotInModule name path (ErrorLocation (principalPath currentPath) loc)]
-          _ ->
-            pure ()
-    -- Namespace imports are handled in collectImports and qualifiedImports
-    DNamespaceImport _ _ ->
-      pure ()
-    _ ->
-      pure ()
-
-collectTraits :: (Monad m) => Definition a Kind t -> ReaderT (ExportList a) (StateT (Build a) (CompilerT a m)) ()
-collectTraits =
-  \case
-    DTrait loc name TraitDefinition{..} -> do
-      build <- get
-      let existingKind
-            | Environment.contains name (buildTraits build) = Just "trait"
-            | Environment.contains name (buildTypeConstructors build) = Just "type"
-            | Environment.contains name (buildAliases build) = Just "type alias"
-            | otherwise = Nothing
-      case existingKind of
-        Just k -> lift $ lift $ do
-          currentPath <- gets compilerCurrentPath
-          tellErrors [DuplicateTypeName name k (ErrorLocation (principalPath currentPath) loc)]
-          throwError PreflightFailure
-        Nothing -> do
-          insertNameEntry (NTrait name)
-          insertExportedName name
-          insertTrait name entry
-     where
-      entry =
-        TraitEntry
-          { traitEntryMetadata = loc
-          , traitEntryName = name
-          , traitEntryParameter = traitDefinitionParameter
-          , traitEntryConstraints = traitDefinitionConstraints
-          , traitEntryInterface = Environment.fromList (traitDefinitionInterfaceEntryToPair <$> traitDefinitionInterface)
-          }
-    -- Special case: Builtin$ module handling (see collectTypeConstructors)
-    DImport _ (Path ["Builtin$"]) _ -> do
-      pure ()
-    DImport _ path imports -> do
-      Build{..} <- lift $ lift $ importedBuild path
-      forM_ imports $
-        \case
-          TypeImport loc name names
-            | name `elem` buildExportedNames ->
-                case Environment.lookup name buildTraits of
-                  Nothing ->
-                    case Environment.lookup name buildTypeConstructors of
-                      Just TypeConstructorEntry{} -> do
-                        qualifiedInstanceNames (typeInstances name buildInstances)
-                      Nothing ->
-                        pure ()
-                  Just TraitEntry{..} -> do
-                    insertNameEntry (NTrait name)
-                    insertTrait name TraitEntry{..}
-                    qualifiedInstanceNames (traitInstances name buildInstances)
-            | otherwise ->
-                lift $ lift $ do
-                  currentPath <- gets compilerCurrentPath
-                  tellErrors [ImportNotInModule name path (ErrorLocation (principalPath currentPath) loc)]
-           where
-            qualifiedInstanceNames instances =
-              forM_ instances $
-                \(traitName, instanceMap) ->
-                  forM_ (Map.toList instanceMap) $
-                    \(t, InstanceEntry{..}) -> do
-                      insertInstance traitName t InstanceEntry{..}
-                      let members =
-                            if ["*"] == names
-                              then Map.keys instanceEntryTypeSchemes
-                              else names `intersect` Map.keys instanceEntryTypeSchemes
-                      forM_ members $
-                        \member -> do
-                          let instanceName = instanceLabel (Trait traitName instanceEntryType) member
-                          forM_ (Environment.lookupWithDefault mempty instanceName buildNames) $
-                            \case
-                              info@(NName n s) -> do
-                                insertNameEntry info
-                                _ <- lift $ lift $ insertNameC n s
-                                pure ()
-                              _ ->
-                                pure ()
-          _ ->
-            pure ()
-    -- Namespace imports are handled in collectImports and qualifiedImports
-    DNamespaceImport _ _ ->
-      pure ()
-    _ ->
-      pure ()
-
-traitInstances :: Name -> Environment (InstanceMap a) -> [(Name, InstanceMap a)]
-traitInstances name instances = filter ((==) name . fst) (Environment.toList instances)
-
-typeInstances :: Name -> Environment (InstanceMap (InstanceEntry a)) -> [(Name, InstanceMap (InstanceEntry a))]
-typeInstances name instances = second (instancesForType name) <$> Environment.toList instances
-
-instancesForType :: Name -> InstanceMap (InstanceEntry a) -> InstanceMap (InstanceEntry a)
-instancesForType name = Map.filter isType
- where
-  isType InstanceEntry{..} =
-    Just name == headConstructor instanceEntryType
-
-traitDefinitionInterfaceEntryToPair :: TraitDefinitionInterfaceEntry Kind -> (Name, Scheme Parameter Kind (Type Parameter Kind))
-traitDefinitionInterfaceEntryToPair TraitDefinitionInterfaceEntry{..} = (traitDefinitionInterfaceEntryName, traitDefinitionInterfaceEntryScheme)
-
-collectTraitsInterface :: (Monad m) => Definition a Kind t -> ReaderT (ExportList a) (StateT (Build a) (CompilerT a m)) ()
-collectTraitsInterface =
-  \case
-    DTrait loc name TraitDefinition{..} ->
-      forM_ traitDefinitionInterface $
-        \TraitDefinitionInterfaceEntry{..} -> do
-          -- Check for undefined type constructors in the interface entry scheme
-          -- Type constructors (uppercase names) must be defined in the module or imported
-          let Forall{..} = traitDefinitionInterfaceEntryScheme
-          let usedConstructors = collectTypeConstructorNames schemeTypeBody
-          build <- get
-          forM_ (Set.toList usedConstructors) $ \ctor -> do
-            unless
-              ( Environment.contains ctor (buildTypeConstructors build)
-                  || Environment.contains ctor (buildTraits build)
-                  || Environment.contains ctor (buildAliases build)
-              )
-              $ do
-                lift $ lift $ do
-                  currentPath <- gets compilerCurrentPath
-                  tellErrors
-                    [ NameNotInScope
-                        ctor
-                        (ErrorLocation (principalPath currentPath) loc)
-                    ]
-                  throwError PreflightFailure
-          (s, _) <-
-            instantiateScheme
-              ( Forall
-                  schemeTypeVariables
-                  [Trait name (TVariable traitDefinitionParameter)]
-                  schemeTypeBody
-              )
-          let normalizedScheme = normalizeScheme s
-          insertNameEntry (NName traitDefinitionInterfaceEntryName normalizedScheme)
-          _ <- lift $ lift $ insertNameC traitDefinitionInterfaceEntryName normalizedScheme
-
-          -- The wildcard member list is resolved to the concrete interface
-          -- member names by 'expandExports', so a bare trait export (@Trait@)
-          -- still exports every member while @Trait()@ exports none.  Matching is
-          -- scoped to the trait itself, so a member that shares its name with the
-          -- trait is not exported by @Trait()@.
-          insertExportedMember name traitDefinitionInterfaceEntryName
-    -- Special case: Builtin$ module handling (see collectTypeConstructors)
-    DImport _ (Path ["Builtin$"]) _ ->
-      pure ()
-    DImport loc path imports -> do
-      Build{..} <- lift $ lift $ importedBuild path
-      forM_ imports $
-        \case
-          TypeImport _ name members
-            | name `elem` buildExportedNames ->
-                case Environment.lookup name buildTraits of
-                  Nothing ->
-                    pure ()
-                  Just TraitEntry{..} -> do
-                    forM_ names $
-                      \case
-                        member | member `elem` buildExportedMembers -> do
-                          forM_ (Environment.lookupWithDefault mempty member buildNames) $
-                            \case
-                              info@(NName _ s) -> do
-                                modify (insertBuildNameEntry info)
-                                _ <- lift $ lift $ insertNameC member s
-                                pure ()
-                              _ -> do
-                                pure ()
-                        _ ->
-                          pure ()
-                   where
-                    names
-                      | ["*"] == members = Environment.names traitEntryInterface
-                      | otherwise = members
-            | otherwise ->
                 lift $ lift $ do
                   currentPath <- gets compilerCurrentPath
                   tellErrors [ImportNotInModule name path (ErrorLocation (principalPath currentPath) loc)]
