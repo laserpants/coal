@@ -19,7 +19,7 @@ import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Types (instantiateScheme)
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Utils (importedBuild)
 import Coal.Compiler.Stack (CompilerT, insertNameC)
-import Coal.Compiler.State
+import Coal.Compiler.State ( CompilerState(compilerCurrentPath) )
 import Coal.Language
 import Coal.Language.Module.Path (Path (..), principalPath)
 import Coal.TypeSystem.Kind.Error (KindError (..))
