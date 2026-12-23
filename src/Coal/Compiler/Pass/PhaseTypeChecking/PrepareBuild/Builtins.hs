@@ -56,6 +56,7 @@ import Data.Tuple.Extra (uncurry3)
 import Extras (Name, foldM, for, forM, forM_, second, traverse_, (<.>))
 import Extras.Control.Monad (concatForM)
 
+insertBuiltins :: (Monad m, Monoid a) => PrepareM a m ()
 insertBuiltins = do
   -- Insert built-in type and data constructors that are always available
   -- These are compiler-provided primitives for lists and natural numbers

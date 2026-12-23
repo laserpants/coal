@@ -45,6 +45,7 @@ module Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild (
   prepareBuild,
 ) where
 
+import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Builtins
 import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad
 import Coal.Common.Environment (Environment (..))
 import qualified Coal.Common.Environment as Environment
@@ -175,43 +176,8 @@ prepareBuild Module{..} =
 
 prepareDefinitions :: (Monad m, Monoid a, Data a) => [Definition a Kind ()] -> ReaderT (ExportList a) (StateT (Build a) (CompilerT a m)) ()
 prepareDefinitions defs = do
-  -- Insert built-in type and data constructors that are always available
-  -- These are compiler-provided primitives for lists and natural numbers
-  insertNameEntry (NType "List" (KArrow KType KType))
-  insertTypeConstructor "List" $
-    TypeConstructorEntry
-      { typeConstructorEntryMetadata = mempty
-      , typeConstructorEntryName = "List"
-      , typeConstructorEntryKind = KArrow KType KType
-      , typeConstructorEntryDataConstructors = ["::", "mempty"]
-      , typeConstructorEntryMembers = ["::", "mempty"]
-      }
-  insertNameEntry (NName "Zero" (Forall mempty mempty (TIntrinsic INat)))
-  insertDataConstructor "Zero" $
-    DataConstructorEntry
-      { dataConstructorEntryMetaData = mempty
-      , dataConstructorEntryName = "Zero"
-      , dataConstructorEntryConstructor =
-          DataConstructor
-            { constructorName = "Zero"
-            , constructorArity = 0
-            , constructorScheme = Forall mempty mempty (TIntrinsic INat)
-            }
-      , dataConstructorEntryConstructorSet = Set.fromList ["Zero", "Succ"]
-      }
-  insertNameEntry (NName "Succ" (Forall mempty mempty (TIntrinsic INat `TArrow` TIntrinsic INat)))
-  insertDataConstructor "Succ" $
-    DataConstructorEntry
-      { dataConstructorEntryMetaData = mempty
-      , dataConstructorEntryName = "Succ"
-      , dataConstructorEntryConstructor =
-          DataConstructor
-            { constructorName = "Succ"
-            , constructorArity = 1
-            , constructorScheme = Forall mempty mempty (TIntrinsic INat `TArrow` TIntrinsic INat)
-            }
-      , dataConstructorEntryConstructorSet = Set.fromList ["Zero", "Succ"]
-      }
+  -- Step 0:
+  insertBuiltins
 
   -- Step 1: Collect type constructors
   -- Must happen first because data constructors reference their parent type
