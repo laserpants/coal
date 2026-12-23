@@ -45,6 +45,7 @@ module Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild (
   prepareBuild,
 ) where
 
+import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad
 import Coal.Common.Environment (Environment (..))
 import qualified Coal.Common.Environment as Environment
 import Coal.Common.FreeVars (freeIn, notConstructor)
@@ -91,78 +92,78 @@ import Data.Tuple.Extra (uncurry3)
 import Extras (Name, foldM, for, forM, forM_, second, traverse_, (<.>))
 import Extras.Control.Monad (concatForM)
 
-passPrepareBuild :: (MonadIO m) => Pass Metadata m (Module Metadata Kind ()) (Module Metadata Kind ())
-passPrepareBuild = Pass{runPass = passImpl}
+--passPrepareBuild :: (MonadIO m) => Pass Metadata m (Module Metadata Kind ()) (Module Metadata Kind ())
+--passPrepareBuild = Pass{runPass = passImpl}
+--
+--passImpl :: (MonadIO m) => Module Metadata Kind () -> CompilerT Metadata m (Module Metadata Kind ())
+--passImpl m = do
+--  (_, errors) <- listenErrors (prepareBuild m)
+--  unless (null errors) (throwError PreflightFailure)
+--  return m
+--
+--insertNameEntry :: (Monad m) => NameEntry -> ReaderT (ExportList a) (StateT (Build a) m) ()
+--insertNameEntry entry = modify (Build.insertBuildNameEntry entry)
+--
+--insertDataConstructor :: (Monad m) => Name -> DataConstructorEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
+--insertDataConstructor name entry = modify (Build.insertBuildDataConstructor name entry)
+--
+--insertTypeConstructor :: (Monad m) => Name -> TypeConstructorEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
+--insertTypeConstructor name entry = modify (Build.insertBuildTypeConstructor name entry)
+--
+--insertCodataField :: (Monad m) => Name -> CodataFieldEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
+--insertCodataField name entry = modify (Build.insertBuildCodataField name entry)
+--
+--insertFold :: (Monad m) => Name -> ReaderT (ExportList a) (StateT (Build a) m) ()
+--insertFold name = modify (Build.insertBuildFold name)
+--
+--insertTrait :: (Monad m) => Name -> TraitEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
+--insertTrait name entry = modify (Build.insertBuildTrait name entry)
+--
+--insertInstance :: (Monad m) => Name -> IndexedType -> InstanceEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
+--insertInstance name t entry = modify (Build.insertBuildInstance name t entry)
+--
+--insertExportedName :: (Monad m) => Name -> ReaderT (ExportList a) (StateT (Build a) m) ()
+--insertExportedName name
+--  | name `elem` builtinNames =
+--      pure ()
+--  | otherwise = do
+--      exportList <- ask
+--      case exportList of
+--        ExportAll ->
+--          insertName
+--        Exports exports
+--          | exports `includesName` name ->
+--              insertName
+--        _ ->
+--          pure ()
+-- where
+--  insertName = modify (Build.insertBuildExportedName name)
+--
+--{- | Record @member@ — a data constructor or trait interface member of @owner@ —
+--as exported when the export list selects it.
+--
+--Members are matched against their owning type rather than by name alone, so a
+--member that shares its name with the type is still only exported when it is
+--actually listed.  See 'exportsMember'.
+---}
+--insertExportedMember :: (Monad m) => Name -> Name -> ReaderT (ExportList a) (StateT (Build a) m) ()
+--insertExportedMember owner member
+--  | member `elem` builtinNames =
+--      pure ()
+--  | otherwise = do
+--      exportList <- ask
+--      case exportList of
+--        ExportAll ->
+--          insertName
+--        Exports exports
+--          | includesMember exports owner member ->
+--              insertName
+--        _ ->
+--          pure ()
+-- where
+--  insertName = modify (Build.insertBuildExportedMember member)
 
-passImpl :: (MonadIO m) => Module Metadata Kind () -> CompilerT Metadata m (Module Metadata Kind ())
-passImpl m = do
-  (_, errors) <- listenErrors (prepareBuild m)
-  unless (null errors) (throwError PreflightFailure)
-  return m
-
-insertNameEntry :: (Monad m) => NameEntry -> ReaderT (ExportList a) (StateT (Build a) m) ()
-insertNameEntry entry = modify (Build.insertBuildNameEntry entry)
-
-insertDataConstructor :: (Monad m) => Name -> DataConstructorEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
-insertDataConstructor name entry = modify (Build.insertBuildDataConstructor name entry)
-
-insertTypeConstructor :: (Monad m) => Name -> TypeConstructorEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
-insertTypeConstructor name entry = modify (Build.insertBuildTypeConstructor name entry)
-
-insertCodataField :: (Monad m) => Name -> CodataFieldEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
-insertCodataField name entry = modify (Build.insertBuildCodataField name entry)
-
-insertFold :: (Monad m) => Name -> ReaderT (ExportList a) (StateT (Build a) m) ()
-insertFold name = modify (Build.insertBuildFold name)
-
-insertTrait :: (Monad m) => Name -> TraitEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
-insertTrait name entry = modify (Build.insertBuildTrait name entry)
-
-insertInstance :: (Monad m) => Name -> IndexedType -> InstanceEntry a -> ReaderT (ExportList a) (StateT (Build a) m) ()
-insertInstance name t entry = modify (Build.insertBuildInstance name t entry)
-
-insertExportedName :: (Monad m) => Name -> ReaderT (ExportList a) (StateT (Build a) m) ()
-insertExportedName name
-  | name `elem` builtinNames =
-      pure ()
-  | otherwise = do
-      exportList <- ask
-      case exportList of
-        ExportAll ->
-          insertName
-        Exports exports
-          | exports `includesName` name ->
-              insertName
-        _ ->
-          pure ()
- where
-  insertName = modify (Build.insertBuildExportedName name)
-
-{- | Record @member@ — a data constructor or trait interface member of @owner@ —
-as exported when the export list selects it.
-
-Members are matched against their owning type rather than by name alone, so a
-member that shares its name with the type is still only exported when it is
-actually listed.  See 'exportsMember'.
--}
-insertExportedMember :: (Monad m) => Name -> Name -> ReaderT (ExportList a) (StateT (Build a) m) ()
-insertExportedMember owner member
-  | member `elem` builtinNames =
-      pure ()
-  | otherwise = do
-      exportList <- ask
-      case exportList of
-        ExportAll ->
-          insertName
-        Exports exports
-          | includesMember exports owner member ->
-              insertName
-        _ ->
-          pure ()
- where
-  insertName = modify (Build.insertBuildExportedMember member)
-
-prepareBuild :: (Monad m, Monoid a, Data a) => Module a Kind () -> CompilerT a m ()
+prepareBuild :: (Monad m, Monoid a, Data a) => Module a Kind () -> PrepareM a m ()
 prepareBuild Module{..} =
   updateCurrentBuildC $
     \build ->

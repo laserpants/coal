@@ -9,6 +9,7 @@ module Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Builtins (
     insertBuiltins
  ) where
 
+import Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad
 import Coal.Common.Environment (Environment (..))
 import qualified Coal.Common.Environment as Environment
 import Coal.Common.FreeVars (freeIn, notConstructor)

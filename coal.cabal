@@ -133,6 +133,7 @@ library
       Coal.Compiler.Pass.PhaseTypeChecking.KindIndexing
       Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild
       Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Builtins
+      Coal.Compiler.Pass.PhaseTypeChecking.PrepareBuild.Monad
       Coal.Compiler.Pass.PhaseTypeChecking.ReportTypeErrors
       Coal.Compiler.Pass.PhaseTypeChecking.TypeInference
       Coal.Compiler.Pass.PhaseTypeChecking.TypeVariables
